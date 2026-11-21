@@ -108,6 +108,13 @@ test('UI clears stale code, renders literal errors, and only enables valid outpu
   send({type:'result',revision:2,errors:[{path:'<img onerror=bad()>',message:'Unsupported'}],code:null});
   assert.equal(elements.get('errors').hidden,false); assert.equal(elements.get('code').value,'');
   assert.equal(elements.get('error-list').children[0].children[0].textContent,'<img onerror=bad()>');
+  elements.get('generate').onclick();
+  assert.equal(elements.get('errors').hidden,true);
+  assert.equal(elements.get('error-list').children.length,0);
+  assert.equal(elements.get('code').hidden,false);
+  assert.equal(elements.get('copy').disabled,true);
+  assert.equal(elements.get('status').className,'');
+  assert.equal(elements.get('status').textContent,'Validating hierarchy…');
   send({type:'result',revision:2,errors:[],code:'fn draw() {}',nodeCount:1});
   await elements.get('copy').onclick(); assert.equal(elements.get('status').textContent,'Copied Rust code.');
 });

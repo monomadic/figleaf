@@ -27,7 +27,7 @@
   const status = document.getElementById('status');
   const errors = document.getElementById('errors');
   let revision = -1;
-  generate.onclick = () => { copy.disabled = true; output.value = ''; status.textContent = 'Validating hierarchy…'; parent.postMessage({ pluginMessage: { type: 'generate' } }, '*'); };
+  generate.onclick = () => { copy.disabled = true; output.value = ''; errors.hidden = true; output.hidden = false; document.getElementById('error-list').replaceChildren(); status.className = ''; status.textContent = 'Validating hierarchy…'; parent.postMessage({ pluginMessage: { type: 'generate' } }, '*'); };
   copy.onclick = async () => {
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(output.value);

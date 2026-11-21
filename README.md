@@ -178,6 +178,8 @@ half-right export can't slip into an app. Then:
 Running the plugin inside Figma Desktop end to end is still an open item in
 TASKS.md; the steps above follow the plugin's own documentation and the
 exports saved under `examples/generated`.
+The [live validation record](docs/live-plugin-validation.md) separates the
+owner-run switch export from whole-panel MCP/CLI comparisons and remaining UI checks.
 
 ## Features and dependencies
 
