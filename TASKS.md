@@ -45,8 +45,9 @@ pixel against writing the same piece at the offset by hand, not against Figma.
    unsupported descendants produce layer-specific errors and no partial output;
    stale results clear correctly. Record actual live evidence separately from
    mocked UI tests. The plugin must still only display Rust and write no files.
-   **Partial evidence 2026-11-22:** owner-supplied Switch / Off output and two
-   whole Abner panels compiled/rendered beside Figma via the shared exporter.
+   **Partial evidence 2026-11-22:** owner-supplied Switch / Off and 51-node
+   Processor settings output; two whole Abner panels compiled/rendered beside
+   Figma via the shared exporter.
    Retry diagnostics now clear immediately. U+2028 description text remains
    unsupported; Desktop lifecycle checks remain open. See the
    [validation record](docs/live-plugin-validation.md).

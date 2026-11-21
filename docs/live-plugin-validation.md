@@ -4,8 +4,11 @@ The owner ran the development plugin on Abner's **Switch / Off** and supplied
 its generated Rust. The shared snapshot/CLI exporter reproduced that control.
 The agent captured the adjacent panels through Figma MCP, compiled their Rust,
 rendered them with CoreText/Metal and reviewed them beside Figma screenshots.
-Only the switch has owner-supplied live-plugin output; panel exports are MCP/CLI
-evidence, not Desktop UI lifecycle evidence.
+The owner subsequently supplied live-plugin output for **Processor settings**;
+its root comment identifies `594:6053` and its layout contains all 51 nodes.
+This confirms Desktop generation for that panel. The rail export remains
+MCP/CLI evidence. Neither pasted output establishes Copy-button behavior or
+selection/page invalidation, which still require explicit observation.
 
 | Selection | Nodes | Result |
 | --- | ---: | --- |
@@ -50,7 +53,7 @@ styling immediately; a synthetic UI regression test covers this transition.
 Reload the development plugin to use the rebuilt bundle. This fix has not yet
 been observed in the live Desktop plugin.
 
-Desktop panel generation/copy, selection/page changes, edits during generation,
+Desktop rail/info generation, copying, selection/page changes, edits during generation,
 multiple variable modes, image decoding/failures, patterns, masks, compositing
 and blur still need live UI evidence. The U+2028 description remains a known
 compatibility gap; no text was rewritten or silently omitted. Task 3 stays open.
