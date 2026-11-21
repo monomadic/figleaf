@@ -6,9 +6,11 @@ The agent captured the adjacent panels through Figma MCP, compiled their Rust,
 rendered them with CoreText/Metal and reviewed them beside Figma screenshots.
 The owner subsequently supplied live-plugin output for **Processor settings**;
 its root comment identifies `594:6053` and its layout contains all 51 nodes.
-This confirms Desktop generation for that panel. The rail export remains
-MCP/CLI evidence. Neither pasted output establishes Copy-button behavior or
-selection/page invalidation, which still require explicit observation.
+This confirms Desktop generation for that panel. The owner also supplied the
+55-node rail export; after rustfmt, it exactly matches the compiled/rendered
+CLI output. The owner reproduced the Processor info rejection in Desktop.
+Pasted output does not establish Copy-button behavior or selection/page
+invalidation, which still require explicit observation.
 
 | Selection | Nodes | Result |
 | --- | ---: | --- |
@@ -53,7 +55,14 @@ styling immediately; a synthetic UI regression test covers this transition.
 Reload the development plugin to use the rebuilt bundle. This fix has not yet
 been observed in the live Desktop plugin.
 
-Desktop rail/info generation, copying, selection/page changes, edits during generation,
+The live Processor info rejection originally listed the same invalid source
+again as a case-transformation failure. The exporter now names the unsupported
+code point (`U+2028`) and skips duplicate transformed-text validation when the
+source already fails. CLI replay of the saved panel reports one layer-specific
+error and no Rust; synthetic regression coverage includes repeated separators
+and oversized source text.
+
+Copying, selection/page changes, edits during generation,
 multiple variable modes, image decoding/failures, patterns, masks, compositing
 and blur still need live UI evidence. The U+2028 description remains a known
 compatibility gap; no text was rewritten or silently omitted. Task 3 stays open.

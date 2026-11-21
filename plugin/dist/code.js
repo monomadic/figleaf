@@ -366,10 +366,14 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         if (n.hasMissingFont) reject('The text uses a missing font.');
         if (!['LEFT','CENTER','RIGHT'].includes(n.textAlignHorizontal) || !['TOP','CENTER','BOTTOM'].includes(n.textAlignVertical)) reject('Unsupported text alignment.');
         const text = n.characters;
+        let sourceTextSupported = false;
         if (typeof text !== 'string') reject('Missing text content.');
         else {
-          if (unescape(encodeURIComponent(text)).length > 512) reject('Text exceeds the 512-byte limit.');
-          if ([...text].some(c=>c!=='\n'&&!supportedChar(c)))reject('Text contains unsupported layout controls, keycap emoji or Unicode noncharacters.');
+          const oversized = unescape(encodeURIComponent(text)).length > 512;
+          const unsupported = [...new Set([...text].filter(c=>c!=='\n'&&!supportedChar(c)))];
+          sourceTextSupported = !oversized && unsupported.length === 0;
+          if (oversized) reject('Text exceeds the 512-byte limit.');
+          if (unsupported.length) reject(`Text contains unsupported layout controls, keycap emoji or Unicode noncharacters (${unsupported.map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(', ')}).`);
           if ([...text].some(c=>c!=='\n'&&!latinChar(c)))unicodeText=true;
         }
         if(segments) {
@@ -457,7 +461,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         if(measuredText.has(n)&&errors.length===before) {
           measuredText.set(n, `Text::rich(vec![${measureRuns.join(', ')}], Rect::new(0.0, 0.0, ${number(n.width)}, ${number(n.height)})).wrap()${truncation==='ENDING'?'.text_truncation(figleaf::text::TextTruncation::Ending)':''}${n.maxLines!=null?`.max_lines(${n.maxLines})`:''}${baselineText.has(n)?`.align(figleaf::paint::Align::Start, figleaf::paint::Align::${{TOP:'Start',CENTER:'Center',BOTTOM:'End'}[n.textAlignVertical??'TOP']})`:''}`);
         }
-        if(unescape(encodeURIComponent(transformedText)).length>512 || [...transformedText].some(c=>c!=='\n'&&!supportedChar(c)))reject('Case-transformed text exceeds the supported Unicode scope or byte limit.');
+        if(sourceTextSupported && (unescape(encodeURIComponent(transformedText)).length>512 || [...transformedText].some(c=>c!=='\n'&&!supportedChar(c))))reject('Case-transformed text exceeds the supported Unicode scope or byte limit.');
         for (const type of ['DROP_SHADOW','INNER_SHADOW']) {
           if (effects.filter(e => e.type === type).length > 1) reject(`Text allows only one ${type}.`);
         }

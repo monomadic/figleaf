@@ -681,6 +681,19 @@ test('unsupported decoration options, small caps and transformed scope fail with
   assert.equal(exportHierarchy([root]).code,null);
 });
 
+test('invalid source text identifies code points without duplicate case errors',()=>{
+  for(const textCase of ['ORIGINAL','UPPER']) {
+    const r=exportHierarchy([text({characters:'Description\u2028\u2028More',textCase})]);
+    assert.equal(r.code,null);
+    assert.equal(r.errors.filter(e=>e.message.includes('U+2028')).length,1);
+    assert.equal(r.errors.some(e=>e.message.startsWith('Case-transformed')),false);
+    if(textCase==='ORIGINAL')assert.equal(r.errors.length,1);
+  }
+  const oversized=exportHierarchy([text({characters:'a'.repeat(513)})]);
+  assert.equal(oversized.code,null);
+  assert.deepEqual(oversized.errors.map(e=>e.message),['Text exceeds the 512-byte limit.']);
+});
+
 test('truncation and maximum lines export exact Rust and compile',()=>{
   const root=JSON.parse(fs.readFileSync(path.join(__dirname,'truncation-reference.json'),'utf8'));
   function attach(n){if(n.styledSegments)n.getStyledTextSegments=()=>n.styledSegments;(n.children||[]).forEach(attach);}attach(root);
