@@ -677,6 +677,7 @@ pub mod coretext {
                 let primary_instance = self.instance(parts[0].style)?;
                 let mut chosen = None;
                 if cluster == "\n"
+                    || cluster == "\u{2028}"
                     || unsafe {
                         figleaf_ct_covers(
                             self.instances[primary_instance].3.0.as_ptr(),
@@ -856,7 +857,7 @@ pub struct Line {
 }
 
 /// Breaks `text` into lines no wider than `width`, as Figma's fixed-width text
-/// box does: at backend-provided Unicode opportunities and every `\n`. Breakable
+/// box does: at backend-provided Unicode opportunities and every `\n` or U+2028. Breakable
 /// spaces are trimmed. Emergency breaks preserve complete grapheme clusters.
 ///
 /// A host that lays text out calls this to learn the height:
@@ -867,7 +868,13 @@ pub fn wrap(
     style: Style,
     width: f32,
 ) -> Result<Vec<Line>, Error> {
-    if !text.chars().all(|c| latin_char(c) || c == '\n') {
+    if text.len() > MAX_TEXT_BYTES {
+        return Err(Error("text exceeds 512 bytes"));
+    }
+    if !text
+        .chars()
+        .all(|c| latin_char(c) || c == '\n' || c == '\u{2028}')
+    {
         let mut run = TextRun::new(text);
         run.style = style;
         return layout_runs(backend, &[run], width, true).map(|lines| {
@@ -883,7 +890,7 @@ pub fn wrap(
     if !width.is_finite() || width <= 0. {
         return Err(Error("unsupported text request"));
     }
-    validate_characters(&text.replace('\n', " "))?;
+    validate_characters(&text.replace(['\n', '\u{2028}'], " "))?;
     if text.is_empty() {
         return Ok(vec![Line {
             text: String::new(),
@@ -901,7 +908,7 @@ pub fn wrap(
     };
     let mut lines = Vec::new();
     let mut paragraph_start = 0;
-    for paragraph in text.split('\n') {
+    for paragraph in text.split(['\n', '\u{2028}']) {
         let mut rest = paragraph;
         loop {
             // The longest run of whole words that fits.
@@ -954,7 +961,11 @@ pub fn wrap(
                 break;
             }
         }
-        paragraph_start += paragraph.len() + 1;
+        paragraph_start += paragraph.len();
+        paragraph_start += text[paragraph_start..]
+            .chars()
+            .next()
+            .map_or(0, char::len_utf8);
     }
     Ok(lines)
 }
@@ -1029,6 +1040,10 @@ mod tests {
         // The space at the break hangs: "one two" fits 70 exactly.
         assert_eq!(lines("one two  three", 75.), [l("one two"), l("three")]);
         assert_eq!(lines("one\n\ntwo", 500.), [l("one"), l(""), l("two")]);
+        assert_eq!(
+            lines("one\u{2028}\u{2028}two\u{2028}", 500.),
+            [l("one"), l(""), l("two"), l("")]
+        );
         assert_eq!(
             lines("a abcdefgh b", 30.),
             [l("a"), l("abc"), l("def"), l("gh"), l("b")]

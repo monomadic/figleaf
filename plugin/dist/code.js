@@ -9,7 +9,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
   const measuredText = new Map(), baselineText = new Set();
   let maskIndex = 0, compositeIndex=0, unicodeText=false;
   const latinChar=c=>{const p=c.codePointAt(0);return p>=0x20&&p<=0x7e||p>=0xa0&&p<=0xac||p>=0xae&&p<=0x24f||p>=0x2010&&p<=0x2027||p>=0x2030&&p<=0x205e||p>=0x20a0&&p<=0x20bf||p>=0x2100&&p<=0x22ff;};
-  const supportedChar=c=>{const p=c.codePointAt(0);return p>=0x20&&!(p>=0x7f&&p<=0x9f)&&!(p>=0xd800&&p<=0xdfff)&&![0xad,0x61c,0x180e,0x20e3,0xfeff].includes(p)&&!(p>=0x200e&&p<=0x200f)&&!(p>=0x2028&&p<=0x202e)&&!(p>=0x2066&&p<=0x2069)&&!(p>=0xfff9&&p<=0xfffb)&&!(p>=0xfdd0&&p<=0xfdef)&&(p&0xffff)<0xfffe;};
+  const supportedChar=c=>{const p=c.codePointAt(0);return p>=0x20&&!(p>=0x7f&&p<=0x9f)&&!(p>=0xd800&&p<=0xdfff)&&![0xad,0x61c,0x180e,0x20e3,0xfeff].includes(p)&&!(p>=0x200e&&p<=0x200f)&&!(p>=0x2029&&p<=0x202e)&&!(p>=0x2066&&p<=0x2069)&&!(p>=0xfff9&&p<=0xfffb)&&!(p>=0xfdd0&&p<=0xfdef)&&(p&0xffff)<0xfffe;};
   const imageNames=new Map(), patternNames=new Map(), patternStack=new Set();
   if (!['SRGB', 'LEGACY'].includes(colorProfile)) return { code: null, errors: [{ path: 'Document', message: `Unsupported color profile: ${colorProfile}. figleaf uses sRGB.` }] };
   const fail = (node, path, message) => errors.push({ nodeId: node.id, path, message });
@@ -428,7 +428,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
           const height=s.lineHeight?.unit==='AUTO'?s.fontSize:s.lineHeight?.unit==='PERCENT'?s.fontSize*s.lineHeight.value/100:s.lineHeight?.value;
           const tracking=s.letterSpacing?.unit==='PERCENT'?s.fontSize*s.letterSpacing.value/100:s.letterSpacing?.value;
           if(tracking!==0&&features.some(([tag,value])=>tag==='KERN'&&value))reject('Enabled kerning with nonzero tracking is unsupported.');
-          if(s.textCase!=='ORIGINAL'&&[...(mixedRuns?s.characters:text)||''].some(c=>c!=='\n'&&!latinChar(c)))reject('Script-specific case transformations are unsupported.');
+          if(s.textCase!=='ORIGINAL'&&[...(mixedRuns?s.characters:text)||''].some(c=>c!=='\n'&&c!=='\u2028'&&!latinChar(c)))reject('Script-specific case transformations are unsupported.');
           if(!(s.fontSize>0&&s.fontSize<=128&&height>=s.fontSize&&height<=256&&Math.abs(tracking)<=s.fontSize&&n.width>0&&n.width<=2048))reject('Text exceeds figleaf’s size, line-height, tracking, or width limits.');
           const spacing=s.paragraphSpacing??n.paragraphSpacing??0, indent=s.paragraphIndent??n.paragraphIndent??0;
           if(typeof spacing!=='number'||!Number.isFinite(spacing)||spacing<0||spacing>1e7||typeof indent!=='number'||!Number.isFinite(indent)||indent<0||indent>1e7||indent>=n.width)reject('Invalid paragraph spacing or first-line indent.');
@@ -443,7 +443,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
             } else if(s.textCase==='LOWER') {
               const lower=ch==='İ'?'i':ch.toLowerCase();if([...lower].length===1)mapped=lower;
             }
-            if(s.textCase!=='ORIGINAL'&&mapped!=='\n'&&!latinChar(mapped))reject('Script-specific case transformations are unsupported.');
+            if(s.textCase!=='ORIGINAL'&&mapped!=='\n'&&mapped!=='\u2028'&&!latinChar(mapped))reject('Script-specific case transformations are unsupported.');
             transformedText+=mapped;
             if(/[\p{L}\p{N}]/u.test(ch))inWord=true;
             else if(ch!=="'"&&ch!=='’')inWord=false;

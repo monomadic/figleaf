@@ -37,13 +37,16 @@ impl TextBoundaries {
         Ok(())
     }
     pub(crate) fn latin(text: &str) -> Result<Self, Error> {
-        if !text.chars().all(|c| super::latin_char(c) || c == '\n') {
+        if !text
+            .chars()
+            .all(|c| super::latin_char(c) || c == '\n' || c == '\u{2028}')
+        {
             return Err(Error("backend does not support Unicode segmentation"));
         }
         let graphemes: Vec<_> = text.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
         let mut lines: Vec<_> = text
             .char_indices()
-            .filter(|(_, c)| *c == ' ' || *c == '\n')
+            .filter(|(_, c)| *c == ' ' || *c == '\n' || *c == '\u{2028}')
             .map(|(i, c)| i + c.len_utf8())
             .collect();
         if lines.last().copied() != Some(text.len()) {

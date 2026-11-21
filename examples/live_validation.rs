@@ -7,6 +7,9 @@ mod switch {
 mod settings {
     include!("generated/live_settings.rs");
 }
+mod info {
+    include!("generated/live_info.rs");
+}
 mod rail {
     include!("generated/live_rail.rs");
 }
@@ -42,6 +45,13 @@ fn main() {
                 value: 700.,
             }],
         }),
+        Some(FontSource {
+            bytes: include_bytes!("../fonts/JetBrainsMono-wght-2.211.ttf"),
+            axes: &[Axis {
+                tag: *b"wght",
+                value: 700.,
+            }],
+        }),
     ])
     .unwrap();
     let gpu = support::Gpu::new();
@@ -51,6 +61,7 @@ fn main() {
         // Figma's render bounds trim one transparent pixel from the 290-wide root.
         ("settings", [289, 531]),
         ("rail", [280, 717]),
+        ("info", [289, 177]),
     ] {
         let mut canvas = Canvas::new();
         match name {
@@ -59,6 +70,9 @@ fn main() {
             }
             "settings" => {
                 settings::draw_selection(&mut canvas, [None, None], [0, 1], &mut backend).unwrap()
+            }
+            "info" => {
+                info::draw_selection(&mut canvas, [None, None], [0, 3], &mut backend).unwrap()
             }
             _ => rail::draw_selection(&mut canvas, [None, None], [0, 2, 1], &mut backend).unwrap(),
         }

@@ -681,11 +681,24 @@ test('unsupported decoration options, small caps and transformed scope fail with
   assert.equal(exportHierarchy([root]).code,null);
 });
 
+test('line separators export intact, including the whole Processor info panel',async()=>{
+  for(const textCase of ['ORIGINAL','UPPER']) {
+    const r=exportHierarchy([text({characters:'one\u2028\u2028two',textCase})]);
+    assert.deepEqual(r.errors,[]);
+    assert.ok(r.code.includes('one\\u{2028}\\u{2028}two'));
+  }
+  const snapshot=JSON.parse(fs.readFileSync(path.join(__dirname,'live-info-snapshot.json'),'utf8'));
+  const r=await require('./cli').exportSnapshot(snapshot);
+  assert.deepEqual(r.errors,[]);
+  assert.ok(r.code.includes('\\u{2028}\\u{2028}'));
+  assert.ok(r.code.includes('Processor info / Title / Name + description / Description'));
+});
+
 test('invalid source text identifies code points without duplicate case errors',()=>{
   for(const textCase of ['ORIGINAL','UPPER']) {
-    const r=exportHierarchy([text({characters:'Description\u2028\u2028More',textCase})]);
+    const r=exportHierarchy([text({characters:'Description\u2029\u2029More',textCase})]);
     assert.equal(r.code,null);
-    assert.equal(r.errors.filter(e=>e.message.includes('U+2028')).length,1);
+    assert.equal(r.errors.filter(e=>e.message.includes('U+2029')).length,1);
     assert.equal(r.errors.some(e=>e.message.startsWith('Case-transformed')),false);
     if(textCase==='ORIGINAL')assert.equal(r.errors.length,1);
   }

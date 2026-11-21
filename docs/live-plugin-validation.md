@@ -17,22 +17,22 @@ invalidation, which still require explicit observation.
 | [Switch / Off](https://www.figma.com/design/oDvZ81OLuzewiI2oLcqeVU?node-id=594-6059) | 3 | Compiles and renders; [comparison](live-switch-compare.png). |
 | [Processor settings](https://www.figma.com/design/oDvZ81OLuzewiI2oLcqeVU?node-id=594-6053) | 51 | Compiles and renders; [comparison](live-settings-compare.png). |
 | [Processors rail](https://www.figma.com/design/oDvZ81OLuzewiI2oLcqeVU?node-id=594-5925) | 55 | Compiles and renders; [comparison](live-rail-compare.png). |
-| [Processor info](https://www.figma.com/design/oDvZ81OLuzewiI2oLcqeVU?node-id=594-6111) | — | Refuses all output: Description (`596:5935`) contains two U+2028 line separators, currently unsupported. |
+| [Processor info](https://www.figma.com/design/oDvZ81OLuzewiI2oLcqeVU?node-id=594-6111) | 13 | Now compiles and renders with native U+2028 support; [comparison](live-info-compare.png). |
 
 Comparisons place Figma left and figleaf right, at 2× viewing zoom. Layout and
 appearance look consistent; text rasterization differs. This is not a
-pixel-identical claim. Settings has an authored width of 290 but Figma render
+pixel-identical claim. Settings and Processor info have authored widths of 290 but Figma render
 bounds of 289: the example keeps the authored layout and trims the transparent
 right edge to those bounds. Black is the comparison backdrop.
 
-All three successful renders report no `Renderer::problems`. Preparing each
+All four successful renders report no `Renderer::problems`. Preparing each
 unchanged canvas again reports `changed: false`, zero uploaded bytes and zero
-created textures. The example supplies JetBrains Mono Regular and host-provided
+created textures. The example supplies JetBrains Mono Regular/Bold and host-provided
 variable SF Pro Regular/Bold; SF Pro is not bundled.
 
 ## Reproduce
 
-Snapshots are `plugin/live-{switch,settings,rail,info}-snapshot.json`; the three
+Snapshots are `plugin/live-{switch,settings,rail,info}-snapshot.json`; the four
 successful exports are `examples/generated/live_*.rs`. For example:
 
 ```sh
@@ -55,14 +55,18 @@ styling immediately; a synthetic UI regression test covers this transition.
 Reload the development plugin to use the rebuilt bundle. This fix has not yet
 been observed in the live Desktop plugin.
 
-The live Processor info rejection originally listed the same invalid source
-again as a case-transformation failure. The exporter now names the unsupported
-code point (`U+2028`) and skips duplicate transformed-text validation when the
-source already fails. CLI replay of the saved panel reports one layer-specific
-error and no Rust; synthetic regression coverage includes repeated separators
-and oversized source text.
+Processor info originally failed on U+2028. Native text layout now treats it as
+a forced line break within the same paragraph, retaining paragraph direction,
+list numbering and styled runs. Continuations do not repeat paragraph spacing,
+first-line indentation or list markers. Repeated and trailing separators produce
+empty lines; truncation does not shape across the separator. Exported Rust
+preserves the original code points. The saved panel exports, compiles and renders
+beside Figma, with unchanged uploads verified by `live_validation`. Synthetic
+tests cover mixed runs, empty lines, wrapping, lists and truncation. The rebuilt
+plugin has not yet been run in Desktop for this formerly failing panel.
 
 Copying, selection/page changes, edits during generation,
 multiple variable modes, image decoding/failures, patterns, masks, compositing
-and blur still need live UI evidence. The U+2028 description remains a known
-compatibility gap; no text was rewritten or silently omitted. Task 3 stays open.
+and blur still need live UI evidence. Other unsupported controls, including
+U+2029 paragraph separators, still fail closed with named code points and no
+duplicate case-transformation diagnostic. Task 3 stays open.

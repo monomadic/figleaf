@@ -570,6 +570,15 @@ metrics, empty lines, invalid backends, missing fonts and unchanged uploads.
 
 ## Paragraph spacing and indentation
 
+U+2028 line separators force a new line within the same paragraph. They preserve
+styled runs and direction without adding paragraph spacing, first-line indents
+or another list marker. Repeated/trailing separators preserve empty lines, and
+ellipsis truncation stops at the forced break. The plugin preserves U+2028 in
+Rust strings. [Processor info beside Figma](live-info-compare.png) verifies the
+real panel; synthetic tests cover wrapping, lists and truncation. U+2029 remains
+unsupported. Single-line backend measurement still rejects line separators;
+use the paragraph layout API or a text box.
+
 `Text::paragraph_spacing(pixels)` adds space between newline-delimited paragraphs,
 including empty ones, without adding space after soft wraps or after the final
 paragraph. `Text::paragraph_indent(pixels)` insets only each paragraph’s first

@@ -514,7 +514,7 @@ pub fn validate_runs(
             return Err(Error("invalid styled text run or color"));
         }
         let sample = if paragraph {
-            run.text.replace('\n', " ")
+            run.text.replace(['\n', '\u{2028}'], " ")
         } else {
             run.text.clone()
         };
@@ -676,7 +676,7 @@ pub fn resolve_runs(backend: &mut dyn Backend, runs: &[TextRun]) -> Result<Vec<T
         if run.text_case != TextCase::Original
             && transformed
                 .chars()
-                .any(|c| c != '\n' && !super::latin_char(c))
+                .any(|c| c != '\n' && c != '\u{2028}' && !super::latin_char(c))
         {
             return Err(Error(
                 "script-specific case transformations are unsupported",
@@ -691,7 +691,7 @@ pub fn resolve_runs(backend: &mut dyn Backend, runs: &[TextRun]) -> Result<Vec<T
         || resolved.iter().any(|r| {
             r.text
                 .chars()
-                .any(|c| c != '\n' && !super::supported_char(c))
+                .any(|c| c != '\n' && c != '\u{2028}' && !super::supported_char(c))
         })
     {
         return Err(Error(
@@ -795,16 +795,21 @@ pub fn layout_paragraphs(
                 return Err(Error("list indentation leaves no line width"));
             }
             let available_width = width - indent;
-            let mut stop = end;
-            if wrap && start < end {
+            // U+2028 ends a line within the same paragraph: no new indent,
+            // list marker, paragraph spacing or direction resolution.
+            let line_end = string[start..end]
+                .find('\u{2028}')
+                .map_or(end, |i| start + i);
+            let mut stop = line_end;
+            if wrap && start < line_end {
                 let mut fit = None;
                 let mut ends: Vec<usize> = boundaries
                     .lines
                     .iter()
                     .copied()
-                    .filter(|&i| i > start && i < end)
+                    .filter(|&i| i > start && i < line_end)
                     .collect();
-                ends.push(end);
+                ends.push(line_end);
                 for candidate in ends {
                     let trimmed = string[start..candidate]
                         .trim_end_matches(super::break_space)
@@ -827,7 +832,7 @@ pub fn layout_paragraphs(
                             .graphemes
                             .iter()
                             .copied()
-                            .filter(|&i| i > start && i <= end);
+                            .filter(|&i| i > start && i <= line_end);
                         let mut cut = clusters.next().ok_or(Error("missing grapheme boundary"))?;
                         for candidate in clusters {
                             if measure(backend, &slice(runs, start, candidate))?.advance
@@ -897,17 +902,22 @@ pub fn layout_paragraphs(
                         - metrics.baseline as f32
                 }),
                 source_start: start,
-                paragraph_end: end,
+                paragraph_end: line_end,
             });
             start = stop;
             if wrap {
-                while start < end {
-                    let c = string[start..end].chars().next().unwrap();
+                while start < line_end {
+                    let c = string[start..line_end].chars().next().unwrap();
                     if !super::break_space(c) {
                         break;
                     }
                     start += c.len_utf8();
                 }
+            }
+            if start == line_end && line_end < end {
+                start += '\u{2028}'.len_utf8();
+                first = false;
+                continue;
             }
             if start >= end {
                 if end < string.len() {
@@ -1228,6 +1238,71 @@ mod paragraph_tests {
                 ..Default::default()
             })
         }
+    }
+    #[test]
+    fn line_separators_preserve_paragraph_styles_and_empty_lines() {
+        for wrap in [false, true] {
+            let runs = [
+                TextRun::new("a\u{2028}"),
+                TextRun::new("\u{2028}b\u{2028}\nc"),
+            ];
+            let lines = layout_paragraphs(
+                &mut Mono,
+                &runs,
+                100.,
+                wrap,
+                ParagraphStyle {
+                    spacing: 9.,
+                    indent: 20.,
+                },
+            )
+            .unwrap();
+            let strings: Vec<String> = lines
+                .iter()
+                .map(|l| l.runs.iter().map(|r| r.text.as_str()).collect())
+                .collect();
+            assert_eq!(strings, ["a", "", "b", "", "c"]);
+            assert_eq!(
+                lines.iter().map(|l| l.indent).collect::<Vec<_>>(),
+                [20., 0., 0., 0., 20.]
+            );
+            assert_eq!(
+                lines.iter().map(|l| l.spacing_after).collect::<Vec<_>>(),
+                [0., 0., 0., 9., 0.]
+            );
+            let trailing =
+                layout_runs(&mut Mono, &[TextRun::new("x\u{2028}")], 100., wrap).unwrap();
+            assert_eq!(trailing.len(), 2);
+            assert!(trailing[1].runs.is_empty());
+        }
+    }
+    #[test]
+    fn line_separators_wrap_list_continuations_and_bound_truncation() {
+        let runs = [TextRun::new("one two\u{2028}three\nfour")
+            .list_options(ListOptions::Ordered)
+            .indentation(1)];
+        let lines = layout_runs(&mut Mono, &runs, 80., true).unwrap();
+        let strings: Vec<String> = lines
+            .iter()
+            .map(|l| l.runs.iter().map(|r| r.text.as_str()).collect())
+            .collect();
+        assert_eq!(strings, ["one", "two", "three", "four"]);
+        assert_eq!(
+            lines.iter().map(|l| l.marker.is_some()).collect::<Vec<_>>(),
+            [true, false, false, true]
+        );
+        let truncated = layout_text(
+            &mut Mono,
+            &[TextRun::new("one\u{2028}two")],
+            [100., 100.],
+            true,
+            ParagraphStyle::default(),
+            TextTruncation::Ending,
+            Some(1),
+        )
+        .unwrap();
+        let text: String = truncated[0].runs.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(text, "one…");
     }
     #[test]
     fn paragraph_breaks_space_once_and_only_first_lines_indent() {

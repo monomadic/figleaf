@@ -342,6 +342,11 @@ fail closed. [Automatic-height comparison](../docs/auto-height-compare.png) was
 reviewed beside Figma; the plugin still only displays Rust and writes no files.
 
 
+U+2028 line separators export intact as native forced line breaks within the
+same paragraph, preserving styled runs without extra paragraph spacing or list
+markers. [Processor info](../docs/live-info-compare.png) now exports and renders
+beside Figma. Reopen the development plugin to load the rebuilt bundle.
+
 Paragraph spacing and first-line indentation export `.paragraph_spacing(..)` and
 `.paragraph_indent(..)` on plain text or individual styled runs. Figma’s paragraph
 ranges are preserved: a newline belongs to the preceding paragraph. Conflicting

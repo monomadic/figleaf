@@ -49,8 +49,9 @@ pixel against writing the same piece at the offset by hand, not against Figma.
    Processor settings and 55-node rail output; two whole Abner panels compiled/
    rendered beside Figma. Owner also confirmed Processor info's rejection.
    Retry diagnostics clear immediately; invalid text names its code points
-   without a duplicate case-transformation error. U+2028 description text remains
-   unsupported; Desktop lifecycle checks remain open. See the
+   without a duplicate case-transformation error. Native U+2028 support now lets
+   the 13-node Processor info export and render beside Figma. Desktop lifecycle
+   checks remain open. See the
    [validation record](docs/live-plugin-validation.md).
 
 4. **Renderer performance and host integration.** Measure realistic panels at
