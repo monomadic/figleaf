@@ -212,3 +212,7 @@ required-features = ["wgpu"]
 [[example]]
 name = "live_validation"
 required-features = ["wgpu", "text-coretext"]
+
+[[example]]
+name = "prepare_timing"
+required-features = ["wgpu"]

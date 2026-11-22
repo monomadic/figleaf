@@ -1,12 +1,10 @@
 use super::*;
 use crate::{BlendMode, Composite, Paint, Shape, Transform};
 
-pub(super) struct Cached {
-    pub snapshot: Composite,
-    pub target: [u32; 2],
-    pub scale: f32,
-    pub group: wgpu::BindGroup,
-    pub id: u64,
+pub(super) struct Key {
+    snapshot: Composite,
+    target: [u32; 2],
+    scale: f32,
 }
 pub(super) fn pipeline(
     device: &wgpu::Device,
@@ -53,6 +51,7 @@ struct Engine<'a> {
     queue: &'a wgpu::Queue,
     text: &'a mut dyn Backend,
     report: &'a mut Preparation,
+    shared: Shared,
     pipeline: wgpu::RenderPipeline,
     target: [u32; 2],
     scale: f32,
@@ -212,7 +211,11 @@ impl Engine<'_> {
         if canvas.items().is_empty() {
             return Ok(());
         }
-        let mut renderer = Renderer::new(self.device, wgpu::TextureFormat::Rgba8Unorm);
+        let mut renderer = Renderer::with_pipelines(
+            self.device,
+            wgpu::TextureFormat::Rgba8Unorm,
+            self.shared.clone(),
+        );
         let report = renderer.prepare(
             self.device,
             self.queue,
@@ -679,12 +682,10 @@ impl Renderer {
                 "root blend requires an enclosing isolated composite canvas",
             ));
         }
-        if let Some(cached) = self.scope_cache.get(&index)
-            && cached.snapshot == *c
-            && cached.target == target
-            && cached.scale == scale
-        {
-            self.draws[index].push(Draw::Scope(cached.group.clone(), cached.id));
+        if let Some((group, id)) = self.scope_cache.find(index, |k| {
+            k.snapshot == *c && k.target == target && k.scale == scale
+        }) {
+            self.draws[index].push(Draw::Scope(group.clone(), *id));
             return Ok(());
         }
         let signature = format!("{c:?}:{target:?}:{scale}");
@@ -703,12 +704,20 @@ impl Renderer {
             {
                 return Err(Error("composite target exceeds texture limits"));
             }
+            let operation = self
+                .shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .operation
+                .get_or_insert_with(|| pipeline(device, wgpu::TextureFormat::Rgba8Unorm, false))
+                .clone();
             let mut engine = Engine {
                 device,
                 queue,
                 text,
                 report,
-                pipeline: pipeline(device, wgpu::TextureFormat::Rgba8Unorm, false),
+                shared: self.shared.clone(),
+                pipeline: operation,
                 target,
                 scale,
                 pixels: 0,
@@ -727,13 +736,12 @@ impl Renderer {
                 self.failed_scopes.remove(&index);
                 self.scope_cache.insert(
                     index,
-                    Cached {
+                    Key {
                         snapshot: c.clone(),
                         target,
                         scale,
-                        group: group.clone(),
-                        id: self.next_mask,
                     },
+                    (group.clone(), self.next_mask),
                 );
                 self.draws[index].push(Draw::Scope(group, self.next_mask));
                 Ok(())

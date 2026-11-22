@@ -3737,3 +3737,52 @@ fn append_at_places_a_piece_exactly_where_writing_it_there_would() {
     gpu.render(&mut renderer, &bad, [100, 60], 1., [0.; 4], &mut NoText);
     assert!(!renderer.problems().is_empty());
 }
+
+#[test]
+fn scopes_and_masks_are_kept_when_earlier_items_come_and_go() {
+    use figleaf::{Composite, Mask, MaskType};
+    // `before` plain shapes, then a composite, a mask scope and the composite again.
+    let build = |before: usize| {
+        let mut c = Canvas::new();
+        for i in 0..before {
+            c.shape(Shape::rect(Rect::new(i as f32 * 4., 50., 3., 3.)).fill(hex(0x00FF00)));
+        }
+        let scope = || {
+            let mut inner = Canvas::new();
+            inner.shape(Shape::rect(Rect::new(10., 10., 20., 20.)).fill(hex(0xFF0000)));
+            Composite::new(inner).opacity(0.5)
+        };
+        c.composite(scope());
+        let mut mask = Canvas::new();
+        mask.shape(Shape::ellipse(Rect::new(50., 10., 20., 20.)).fill(hex(0xFFFFFF)));
+        let mut content = Canvas::new();
+        content.shape(Shape::rect(Rect::new(50., 10., 40., 20.)).fill(hex(0x0000FF)));
+        c.masked(Mask::new(MaskType::Alpha, mask), content);
+        c.composite(scope());
+        c
+    };
+    let gpu = Gpu::new();
+    let mut renderer = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+    let prepare = |renderer: &mut Renderer, canvas: &Canvas| {
+        let report = renderer
+            .prepare(&gpu.device, &gpu.queue, canvas, [100, 60], 1., &mut NoText)
+            .unwrap();
+        assert!(renderer.problems().is_empty());
+        report
+    };
+    assert!(prepare(&mut renderer, &build(1)).textures_created > 0);
+    // Every scope is now at another index: redrawn, but nothing is rebuilt.
+    for before in [3, 0, 1] {
+        let canvas = build(before);
+        let report = prepare(&mut renderer, &canvas);
+        assert!(report.changed && report.textures_created == 0);
+        let kept = gpu.render(&mut renderer, &canvas, [100, 60], 1., [0.; 4], &mut NoText);
+        let fresh = draw(&canvas);
+        for (x, y) in [(20, 20), (60, 20), (85, 20), (5, 5), (1, 51)] {
+            assert_eq!(kept.pixel(x, y), fresh.pixel(x, y));
+        }
+    }
+    // A scope that left the canvas is dropped, so its return is a rebuild.
+    prepare(&mut renderer, &Canvas::new());
+    assert!(prepare(&mut renderer, &build(1)).textures_created > 0);
+}

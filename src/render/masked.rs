@@ -10,12 +10,10 @@ pub(super) struct Failure {
     reason: &'static str,
 }
 
-pub(super) struct Composite {
+pub(super) struct Key {
     snapshot: Masked,
     target: [u32; 2],
     scale: f32,
-    pub group: wgpu::BindGroup,
-    pub id: u64,
 }
 
 pub(super) fn pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
@@ -94,13 +92,10 @@ impl Renderer {
         text: &mut dyn Backend,
         report: &mut Preparation,
     ) -> Result<(), Error> {
-        if self
-            .composites
-            .get(&index)
-            .is_some_and(|c| c.snapshot == *item && c.target == target && c.scale == scale)
-        {
-            let c = &self.composites[&index];
-            self.draws[index].push(Draw::Composite(c.group.clone(), c.id));
+        if let Some((group, id)) = self.composites.find(index, |k| {
+            k.snapshot == *item && k.target == target && k.scale == scale
+        }) {
+            self.draws[index].push(Draw::Composite(group.clone(), *id));
             return Ok(());
         }
         if let Some(f) = self.failed_composites.get(&index)
@@ -112,8 +107,10 @@ impl Renderer {
         }
         self.failed_composites.remove(&index);
         let source = item.mask.source()?;
-        let mut content_renderer = Renderer::new(device, self.format);
-        let mut mask_renderer = Renderer::new(device, wgpu::TextureFormat::Rgba8Unorm);
+        let mut content_renderer =
+            Renderer::with_pipelines(device, self.format, self.shared.clone());
+        let mut mask_renderer =
+            Renderer::with_pipelines(device, wgpu::TextureFormat::Rgba8Unorm, self.shared.clone());
         for (renderer, canvas) in [
             (&mut content_renderer, &item.content),
             (&mut mask_renderer, &source),
@@ -207,13 +204,12 @@ impl Renderer {
         self.draws[index].push(Draw::Composite(group.clone(), self.next_mask));
         self.composites.insert(
             index,
-            Composite {
+            Key {
                 snapshot: item.clone(),
                 target,
                 scale,
-                group,
-                id: self.next_mask,
             },
+            (group, self.next_mask),
         );
         report.changed = true;
         report.textures_created += 2;

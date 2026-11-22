@@ -144,7 +144,11 @@ impl Renderer {
                 report.uploaded_bytes += pixels.len() as u64;
             }
             Source::Pattern(canvas, _, scale) => {
-                let mut renderer = Renderer::new(device, wgpu::TextureFormat::Rgba8Unorm);
+                let mut renderer = Renderer::with_pipelines(
+                    device,
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    self.shared.clone(),
+                );
                 let prepared = renderer.prepare(device, queue, canvas, size, *scale, text)?;
                 report.uploaded_bytes += prepared.uploaded_bytes;
                 report.textures_created += prepared.textures_created;

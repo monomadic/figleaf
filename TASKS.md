@@ -64,6 +64,14 @@ pixel against writing the same piece at the offset by hand, not against Figma.
    practical limits, unchanged canvases upload nothing, and a small standalone
    host example demonstrates the integration. Changes to other apps need separate
    authorization; do not turn this into pixel-exactness research.
+   **Partial 2026-11-23:** `cargo run --release --example prepare_timing
+   --features wgpu` times a synthetic panel (no text, not a Figma design).
+   Offscreen renderers now share the parent's pipelines, and composite, mask
+   and rich-text caches are found by content instead of item index. On an M4
+   Pro a changed composite fell from 4.4–7.5 ms to 0.7–1.4 ms, a changed mask
+   from 7.3 ms to 0.5–0.7 ms, and adding an item ahead of both from 10 ms to
+   0.3 ms with no textures created. Realistic panels, text, intermediate sizes
+   and the host example are still open.
 
 5. **Remaining paint and geometry exceptions.** Prioritize cases blocking real
    designs: branching/isolated stroke networks, rounded vector vertices,

@@ -1,33 +1,18 @@
 use super::*;
 use crate::{Composite, Image, ImagePaint, Paint, Shape, Text};
 
-pub(super) struct Cached {
-    snapshot: Text,
-    scale: f32,
-    result: Result<Composite, Error>,
-}
 pub(super) fn prepare(
-    cache: &mut HashMap<usize, Cached>,
+    cache: &mut Pool<(Text, f32), Result<Composite, Error>>,
     index: usize,
     t: &Text,
     scale: f32,
     backend: &mut dyn Backend,
 ) -> Result<Composite, Error> {
-    if let Some(c) = cache.get(&index)
-        && c.snapshot == *t
-        && c.scale == scale
-    {
-        return c.result.clone();
+    if let Some(result) = cache.find(index, |(text, s)| text == t && *s == scale) {
+        return result.clone();
     }
     let result = build(t, scale, backend);
-    cache.insert(
-        index,
-        Cached {
-            snapshot: t.clone(),
-            scale,
-            result: result.clone(),
-        },
-    );
+    cache.insert(index, (t.clone(), scale), result.clone());
     result
 }
 pub(super) fn build(t: &Text, scale: f32, backend: &mut dyn Backend) -> Result<Composite, Error> {

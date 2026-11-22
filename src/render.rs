@@ -18,7 +18,12 @@ use crate::{
     path,
     text::{self, Backend},
 };
-use std::{collections::HashMap, ops::Range};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    ops::Range,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 mod composite;
 mod images;
@@ -156,14 +161,84 @@ impl Instances {
     }
 }
 
+/// The pipelines that draw into one target format.
+#[derive(Clone)]
+struct Pipelines {
+    shape: wgpu::RenderPipeline,
+    text: wgpu::RenderPipeline,
+    composite: wgpu::RenderPipeline,
+    scope: wgpu::RenderPipeline,
+}
+
+/// Pipelines by target format. A renderer shares these with the renderers
+/// that draw its masks, patterns and composite scopes offscreen, so rebuilding
+/// one of those compiles nothing.
+#[derive(Default)]
+struct PipelineCache {
+    sets: HashMap<wgpu::TextureFormat, Pipelines>,
+    /// Composite operations between intermediate canvases.
+    operation: Option<wgpu::RenderPipeline>,
+}
+
+type Shared = Arc<Mutex<PipelineCache>>;
+
+/// Offscreen results kept while their input stays on the canvas. They are
+/// found by content, trying the item's last index first, so adding or removing
+/// an earlier item rebuilds nothing.
+struct Pool<K, V> {
+    slots: Vec<Slot<K, V>>,
+}
+
+struct Slot<K, V> {
+    key: K,
+    value: V,
+    index: usize,
+    used: bool,
+}
+
+impl<K, V> Pool<K, V> {
+    fn new() -> Self {
+        Self { slots: Vec::new() }
+    }
+    fn begin(&mut self) {
+        for slot in &mut self.slots {
+            slot.used = false;
+        }
+    }
+    fn find(&mut self, index: usize, same: impl Fn(&K) -> bool) -> Option<&V> {
+        let at = self
+            .slots
+            .iter()
+            .position(|s| s.index == index && same(&s.key))
+            .or_else(|| self.slots.iter().position(|s| same(&s.key)))?;
+        let slot = &mut self.slots[at];
+        slot.used = true;
+        slot.index = index;
+        Some(&slot.value)
+    }
+    fn insert(&mut self, index: usize, key: K, value: V) {
+        self.slots.push(Slot {
+            key,
+            value,
+            index,
+            used: true,
+        });
+    }
+    /// Drops what the canvas no longer holds.
+    fn sweep(&mut self) {
+        self.slots.retain(|s| s.used);
+    }
+}
+
 pub struct Renderer {
     format: wgpu::TextureFormat,
+    shared: Shared,
     composite_pipeline: wgpu::RenderPipeline,
     scope_pipeline: wgpu::RenderPipeline,
-    scope_cache: HashMap<usize, composite::Cached>,
-    rich_cache: HashMap<usize, rich::Cached>,
+    scope_cache: Pool<composite::Key, (wgpu::BindGroup, u64)>,
+    rich_cache: Pool<(crate::Text, f32), Result<crate::Composite, Error>>,
     failed_scopes: HashMap<usize, (String, &'static str)>,
-    composites: HashMap<usize, masked::Composite>,
+    composites: Pool<masked::Key, (wgpu::BindGroup, u64)>,
     failed_composites: HashMap<usize, masked::Failure>,
     linear: bool,
     shape_pipeline: wgpu::RenderPipeline,
@@ -257,7 +332,11 @@ impl Renderer {
     /// `format` is the format of the view the host's pass draws into. The pass
     /// must be single-sampled and need no depth test from these pipelines.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
-        let shape_pipeline = pipeline(
+        Self::with_pipelines(device, format, Shared::default())
+    }
+
+    fn pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+        let shape = pipeline(
             device,
             "figleaf shapes",
             &format!(
@@ -269,12 +348,7 @@ impl Renderer {
             SHAPE_STRIDE,
             &wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Uint32x4,13=>Uint32x4,14=>Float32x4,15=>Float32x4],
         );
-        let empty_image = images::group(
-            device,
-            &shape_pipeline,
-            &images::texture(device, [1, 1]).create_view(&Default::default()),
-        );
-        let text_pipeline = pipeline(
+        let text = pipeline(
             device,
             "figleaf text",
             &format!(
@@ -285,6 +359,34 @@ impl Renderer {
             format,
             TEXT_STRIDE,
             &wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4],
+        );
+        Pipelines {
+            shape,
+            text,
+            composite: masked::pipeline(device, format),
+            scope: composite::pipeline(device, format, true),
+        }
+    }
+
+    /// A renderer whose pipelines come from `shared`, compiled only for a
+    /// format it has not drawn into before.
+    fn with_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, shared: Shared) -> Self {
+        let Pipelines {
+            shape: shape_pipeline,
+            text: text_pipeline,
+            composite: composite_pipeline,
+            scope: scope_pipeline,
+        } = shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .sets
+            .entry(format)
+            .or_insert_with(|| Self::pipelines(device, format))
+            .clone();
+        let empty_image = images::group(
+            device,
+            &shape_pipeline,
+            &images::texture(device, [1, 1]).create_view(&Default::default()),
         );
         let view = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("figleaf viewport"),
@@ -315,12 +417,13 @@ impl Renderer {
         );
         Self {
             format,
-            composite_pipeline: masked::pipeline(device, format),
-            scope_pipeline: composite::pipeline(device, format, true),
-            scope_cache: HashMap::new(),
-            rich_cache: HashMap::new(),
+            shared,
+            composite_pipeline,
+            scope_pipeline,
+            scope_cache: Pool::new(),
+            rich_cache: Pool::new(),
             failed_scopes: HashMap::new(),
-            composites: HashMap::new(),
+            composites: Pool::new(),
             failed_composites: HashMap::new(),
             clip_data,
             gradient_data,
@@ -429,21 +532,26 @@ impl Renderer {
             });
         self.failed_composites
             .retain(|index, _| matches!(canvas.items().get(*index), Some(Item::Masked(_))));
-        self.composites
-            .retain(|index, _| matches!(canvas.items().get(*index), Some(Item::Masked(_))));
-        self.rich_cache.retain(
-            |i, _| matches!(canvas.items().get(*i),Some(Item::Text(t)) if t.needs_layout()),
-        );
-        self.scope_cache.retain(|i,_|matches!(canvas.items().get(*i),Some(Item::Composite(_))) || matches!(canvas.items().get(*i),Some(Item::Shape(s)) if composite::needs_scope(s)) || matches!(canvas.items().get(*i),Some(Item::Text(t)) if t.needs_layout()));
-        self.failed_scopes.retain(|i,_|matches!(canvas.items().get(*i),Some(Item::Composite(_))) || matches!(canvas.items().get(*i),Some(Item::Shape(s)) if composite::needs_scope(s)) || matches!(canvas.items().get(*i),Some(Item::Text(t)) if t.needs_layout()));
+        self.composites.begin();
+        self.rich_cache.begin();
+        self.scope_cache.begin();
+        self.failed_scopes
+            .retain(|i, _| match canvas.items().get(*i) {
+                Some(Item::Composite(_)) => true,
+                Some(Item::Shape(s)) => composite::needs_scope(s),
+                Some(Item::Text(t)) => t.needs_layout(),
+                _ => false,
+            });
         for (index, item) in canvas.items().iter().enumerate() {
             self.draws.push(Vec::new());
             let scope = match item {
-                Item::Composite(c) => Some(Ok(c.clone())),
+                Item::Composite(c) => Some(Ok(Cow::Borrowed(c))),
                 Item::Text(t) if t.needs_layout() => {
-                    Some(rich::prepare(&mut self.rich_cache, index, t, scale, text))
+                    Some(rich::prepare(&mut self.rich_cache, index, t, scale, text).map(Cow::Owned))
                 }
-                Item::Shape(s) if composite::needs_scope(s) => Some(composite::shape_scope(s)),
+                Item::Shape(s) if composite::needs_scope(s) => {
+                    Some(composite::shape_scope(s).map(Cow::Owned))
+                }
                 _ => None,
             };
             if let Some(scope) = scope {
@@ -477,7 +585,6 @@ impl Renderer {
                     )
                 };
                 if let Err(e) = result {
-                    self.composites.remove(&index);
                     self.problems.push(Problem {
                         item: index,
                         reason: e.0,
@@ -1212,6 +1319,14 @@ impl Renderer {
         self.failed_images.retain(|_, failure| failure.1);
         self.masks.retain(|_, slot| slot.used);
         self.wraps.retain(|_, slot| slot.1);
+        self.rich_cache.sweep();
+        // A canvas-wide problem prepares no scopes; keep theirs for when it clears.
+        if scope_problem.is_none() {
+            self.scope_cache.sweep();
+        }
+        if mask_problem.is_none() {
+            self.composites.sweep();
+        }
 
         let gradient_capacity = self.gradient_data.capacity;
         let gradients_uploaded = self.gradient_data.upload(device, queue);
