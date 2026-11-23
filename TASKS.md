@@ -20,7 +20,7 @@ Placing an exported piece (2026-11-20): `Canvas::append_at(piece, offset)`
 moves a whole canvas, clips, effects and masks included; checked pixel for
 pixel against writing the same piece at the offset by hand, not against Figma.
 
-## Ordered queue — 2026-11-20
+## Ordered queue — 2026-11-24
 
 1. **Text completeness — completed 2026-11-20 within the documented scope.**
    Unicode, mixed text, paragraphs, lists/OpenType, decorations, paints and strokes
@@ -72,8 +72,43 @@ pixel against writing the same piece at the offset by hand, not against Figma.
    from 7.3 ms to 0.5–0.7 ms, and adding an item ahead of both from 10 ms to
    0.3 ms with no textures created. Realistic panels, text, intermediate sizes
    and the host example are still open.
+   **Suggested 2026-11-24, most valuable first; measure each before changing it:**
+   - `cargo clippy --features wgpu --locked -- -D warnings` fails: `is_rtl_char`
+     (`src/text.rs`) is unused without `text-coretext`. Fix it and add that
+     feature combination to the checks in AGENTS.md and to CI.
+   - Cold `Renderer::new` takes about 300–350 ms, mostly pipeline creation.
+   - Scope textures are the full target size even for a small composite or mask.
+   - Text has no glyph atlas; time changing text before deciding on one.
+   - Vector coverage is recomputed per fragment every frame.
 
-5. **Remaining paint and geometry exceptions.** Prioritize cases blocking real
+5. **Generated code and plugin ergonomics.** Suggested 2026-11-24 from reading
+   the exporter's output, not from host feedback; confirm each with a host
+   before building it. Most valuable first:
+   - Changing text needs a hand edit that the next export overwrites. Let the
+     generated function take such strings as parameters.
+   - Solved rectangles are read as `boxes[N]`; name them after their layers.
+   - Layout calls spell out values that equal the defaults.
+   - Images are emitted as inline `vec![…]` byte literals, which swamp the file.
+   - Any page edit clears the plugin's output, even outside the selection.
+   - Errors collect node ids the UI never uses; link them to the layer.
+   **Done when:** a re-export of a panel with run-time text and hit testing
+   replaces its file with no hand edits, checked in the standalone host example.
+   The plugin still only displays Rust.
+
+6. **Structure, without changing behaviour.** Suggested 2026-11-24. Do each
+   before the next feature that would grow the same code; most valuable first:
+   - `exportHierarchy` in `plugin/exporter.js` is one 739-line function with
+     many lines over 160 characters. Split it by node type.
+   - `Renderer::prepare` is about 890 lines. Split it by item kind.
+   - The supported-character table exists in both JS and Rust. Generate one
+     from the other, or test that they agree.
+   - `tests/render.rs` is very large; split it by feature.
+   - Fixtures sit beside the plugin's source; move them to their own directory.
+   - `Cargo.toml` has one `[[example]]` block per example.
+   **Done when:** each split leaves the checks in AGENTS.md and the generated
+   fixtures unchanged.
+
+7. **Remaining paint and geometry exceptions.** Prioritize cases blocking real
    designs: branching/isolated stroke networks, rounded vector vertices,
    per-vertex joins and per-region paints; unequal dashed borders and remaining
    primitive effects; progressive/duplicate blurs and background blur on
@@ -84,7 +119,7 @@ pixel against writing the same piece at the offset by hand, not against Figma.
    than declaring all geometry finished. Keep resource caps unless evidence
    justifies changing them; do not replace unsupported content with bitmaps.
 
-6. **Portability and output formats.** Add an optional non-CoreText text backend,
+8. **Portability and output formats.** Add an optional non-CoreText text backend,
    wide-gamut/Display P3 handling and multisampled render targets as concrete
    consumers require them.
    **Done when:** each supported backend/format has integration tests and visual
