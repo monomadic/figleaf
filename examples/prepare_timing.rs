@@ -6,6 +6,12 @@
 //!
 //! Times are CPU time spent in `prepare`, in milliseconds; `tex` is the number
 //! of textures it created.
+//!
+//! The steady-state section re-prepares an UNCHANGED canvas many times, as a
+//! host does every frame, and reports the median per frame and per shape — a
+//! host's per-frame floor. Each case is a shape mix a host really draws: a
+//! filled rect (a host's plain box), a filled rect with an inside stroke (a
+//! framed panel or mark), and one with a stroke and a drop shadow.
 mod support;
 use figleaf::{
     Canvas, Composite, Mask, MaskType, Rect, Shadow, Shape, StrokeAlign, VectorPath, WindingRule,
@@ -85,4 +91,135 @@ fn main() {
         time("2000 plain rectangles", &plain);
         time("2000 plain rectangles, unchanged", &plain);
     }
+    steady_state(&gpu, &mut renderer);
+}
+
+/// `n` shapes of one kind, in a grid.
+fn many(n: usize, kind: usize) -> Canvas {
+    let mut c = Canvas::new();
+    for i in 0..n {
+        let rect = Rect::new((i % 50) as f32 * 30., (i / 50) as f32 * 30., 24., 24.);
+        let s = Shape::rect(rect).radius(6.).fill(hexa(0x000000AD));
+        c.shape(match kind {
+            0 => s,
+            1 => s.stroke(1., hexa(0xFFFFFF1C), StrokeAlign::Inside),
+            _ => s
+                .stroke(1., hexa(0xFFFFFF1C), StrokeAlign::Inside)
+                .shadow(Shadow::drop(hexa(0x00000066), [0., 0.], 8.)),
+        });
+    }
+    c
+}
+
+/// The shapes of Switchblade's clip info drawer as it draws them (24): the
+/// glass, two pills with their count wells (inner shadow, outside stroke),
+/// four marks, six hairlines and three keycaps.
+fn drawer() -> Canvas {
+    let mut c = Canvas::new();
+    let ink = hexa(0xFFFFFF1C);
+    c.shape(
+        Shape::rect(Rect::new(40., 80., 340., 617.))
+            .radii([18., 0., 0., 18.])
+            .fill(hexa(0x000000AD))
+            .stroke(1., ink, StrokeAlign::Inside),
+    );
+    for (i, w) in [137.5, 81.7].into_iter().enumerate() {
+        let y = 200. + i as f32 * 60.;
+        c.shape(
+            Shape::rect(Rect::new(62., y, w, 26.))
+                .radius(13.)
+                .fill(hex(0xFFFFFF)),
+        );
+        c.shape(
+            Shape::rect(Rect::new(62. + w - 24., y + 5.5, 18.7, 15.))
+                .radius(7.5)
+                .fill(hex(0xDDDDDD))
+                .stroke(1., hexa(0x00000033), StrokeAlign::Outside)
+                .shadow(Shadow::inner(hexa(0x00000040), [0., 1.], 2.9)),
+        );
+    }
+    for (i, w) in [51.9, 51.3, 45.1, 38.3].into_iter().enumerate() {
+        c.shape(
+            Shape::rect(Rect::new(62. + i as f32 * 58., 150., w, 18.))
+                .radius(3.5)
+                .fill(hex(0x000000))
+                .stroke(1.5, hex(0xFFFFFF), StrokeAlign::Inside),
+        );
+    }
+    for i in 0..6 {
+        c.shape(Shape::rect(Rect::new(62., 320. + i as f32 * 31., 278., 1.)).fill(ink));
+    }
+    for i in 0..3 {
+        let x = 62. + i as f32 * 40.;
+        c.shape(
+            Shape::rect(Rect::new(x, 662., 23.8, 22.))
+                .radius(5.)
+                .fill(hexa(0x00000066)),
+        );
+        c.shape(
+            Shape::rect(Rect::new(x, 660., 23.8, 22.))
+                .radius(5.)
+                .fill(hex(0x1C1C1E))
+                .stroke(1., ink, StrokeAlign::Inside),
+        );
+        c.shape(
+            Shape::rect(Rect::new(x + 2.8, 661., 18.3, 1.))
+                .radius(0.5)
+                .fill(ink),
+        );
+    }
+    c
+}
+
+/// Median µs for one prepare of an unchanged `canvas`.
+fn per_frame(gpu: &support::Gpu, renderer: &mut Renderer, canvas: &Canvas, n: usize) -> f64 {
+    let (target, scale) = ([2880, 1800], 2.);
+    renderer
+        .prepare(&gpu.device, &gpu.queue, canvas, target, scale, &mut NoText)
+        .unwrap();
+    let reps = (200_000 / n).clamp(50, 5000);
+    let mut samples: Vec<f64> = (0..15)
+        .map(|_| {
+            let start = Instant::now();
+            for _ in 0..reps {
+                let report = renderer
+                    .prepare(&gpu.device, &gpu.queue, canvas, target, scale, &mut NoText)
+                    .unwrap();
+                assert!(!report.changed && report.uploaded_bytes == 0);
+            }
+            start.elapsed().as_secs_f64() * 1e6 / reps as f64
+        })
+        .collect();
+    samples.sort_by(f64::total_cmp);
+    samples[samples.len() / 2]
+}
+
+fn steady_state(gpu: &support::Gpu, renderer: &mut Renderer) {
+    let (target, scale) = ([2880, 1800], 2.);
+    println!(
+        "steady state, unchanged canvas, {}x{} at scale {scale}",
+        target[0], target[1]
+    );
+    println!("  {:34} {:>10} {:>10}", "case", "µs/frame", "µs/shape");
+    for (kind, name) in [
+        (0, "fill"),
+        (1, "fill + stroke"),
+        (2, "fill + stroke + shadow"),
+    ] {
+        for n in [24, 200, 2000] {
+            let canvas = many(n, kind);
+            let us = per_frame(gpu, renderer, &canvas, n);
+            println!(
+                "  {:34} {us:10.1} {:10.3}",
+                format!("{n} × {name}"),
+                us / n as f64
+            );
+        }
+    }
+    let us = per_frame(gpu, renderer, &drawer(), 24);
+    println!(
+        "  {:34} {us:10.1} {:10.3}",
+        "Switchblade info drawer (24)",
+        us / 24.
+    );
 }

@@ -139,8 +139,15 @@ impl Instances {
         }
     }
     fn push(&mut self, values: &[f32]) {
-        for v in values {
-            self.bytes.extend_from_slice(&v.to_le_bytes());
+        let start = self.bytes.len();
+        self.bytes.resize(start + values.len() * 4, 0);
+        for (out, v) in self.bytes[start..]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(values)
+        {
+            *out = v.to_le_bytes();
         }
     }
     /// Uploads if the bytes differ from the last upload. Returns the bytes
@@ -265,6 +272,8 @@ pub struct Renderer {
     /// Line breaks of wrapped text, kept while the text stays on the canvas.
     wraps: HashMap<WrapKey, (Result<Vec<String>, &'static str>, bool)>,
     order: Vec<u64>,
+    /// This prepare's order, built in place and swapped with `order`.
+    next_order: Vec<u64>,
     problems: Vec<Problem>,
 }
 
@@ -447,6 +456,7 @@ impl Renderer {
             draws: Vec::new(),
             wraps: HashMap::new(),
             order: Vec::new(),
+            next_order: Vec::new(),
             problems: Vec::new(),
         }
     }
@@ -482,6 +492,11 @@ impl Renderer {
             return Err(Error("invalid scale or target size"));
         }
         let mut report = Preparation::default();
+        // Read once: `device.limits()` is a lookup through wgpu's registry,
+        // and the per-shape buffer checks below would otherwise make it
+        // several times per shape.
+        let limits = device.limits();
+        let max_binding = limits.max_storage_buffer_binding_size as usize;
         if self.viewport != target {
             let linear = f32::from(u8::from(self.linear));
             let size = [target[0] as f32, target[1] as f32, linear, 0.];
@@ -503,7 +518,12 @@ impl Renderer {
         self.clip_data.bytes.clear();
         self.gradient_data.bytes.clear();
         self.transforms.bytes.clear();
-        self.draws.clear();
+        // Each item's draw list keeps its allocation from the last prepare.
+        self.draws.truncate(canvas.items().len());
+        for d in &mut self.draws {
+            d.clear();
+        }
+        self.draws.resize_with(canvas.items().len(), Vec::new);
         self.problems.clear();
         for failure in self.failed_images.values_mut() {
             failure.1 = false;
@@ -523,9 +543,7 @@ impl Renderer {
             .err()
             .or_else(|| {
                 (mask_count > 0
-                    && (target
-                        .iter()
-                        .any(|d| *d > device.limits().max_texture_dimension_2d)
+                    && (target.iter().any(|d| *d > limits.max_texture_dimension_2d)
                         || u64::from(target[0]) * u64::from(target[1]) * mask_count as u64
                             > 32_000_000))
                     .then_some(Error("mask target pixel budget exceeded"))
@@ -542,8 +560,11 @@ impl Renderer {
                 Some(Item::Text(t)) => t.needs_layout(),
                 _ => false,
             });
+        // Per-shape scratch, reused for every shape of this prepare.
+        let mut layers = Vec::new();
+        let mut prepared = Vec::new();
+        let unscale = crate::Transform::IDENTITY.pixels(scale, scale).inverse();
         for (index, item) in canvas.items().iter().enumerate() {
-            self.draws.push(Vec::new());
             let scope = match item {
                 Item::Composite(c) => Some(Ok(Cow::Borrowed(c))),
                 Item::Text(t) if t.needs_layout() => {
@@ -597,17 +618,17 @@ impl Renderer {
                 Item::Shape(s) => &s.clips,
                 Item::Text(t) => &t.clips,
             };
-            let (clip_range, stack_bounds) = match self.prepare_clips(device, clips, scale, screen)
-            {
-                Ok(value) => value,
-                Err(e) => {
-                    self.problems.push(Problem {
-                        item: index,
-                        reason: e.0,
-                    });
-                    continue;
-                }
-            };
+            let (clip_range, stack_bounds) =
+                match self.prepare_clips(max_binding, clips, scale, screen) {
+                    Ok(value) => value,
+                    Err(e) => {
+                        self.problems.push(Problem {
+                            item: index,
+                            reason: e.0,
+                        });
+                        continue;
+                    }
+                };
             match item {
                 Item::Masked(_) | Item::Composite(_) => unreachable!(),
                 Item::Shape(shape) => {
@@ -632,15 +653,16 @@ impl Renderer {
                         continue;
                     }
                     let image_start = self.shapes.bytes.len();
-                    let mut layers = Vec::new();
-                    shape.layers(&mut layers);
+                    layers.clear();
+                    prepared.clear();
+                    shape.layers_unchecked(&mut layers);
                     let gradient_bytes: usize = layers
                         .iter()
                         .filter_map(|l| l.ramp)
                         .map(|r| 32 + r.count * 32)
                         .sum();
                     if (self.gradient_data.bytes.len() + gradient_bytes).next_power_of_two()
-                        > device.limits().max_storage_buffer_binding_size as usize
+                        > max_binding
                     {
                         self.problems.push(Problem {
                             item: index,
@@ -648,7 +670,6 @@ impl Renderer {
                         });
                         continue;
                     }
-                    let mut prepared = Vec::new();
                     let mut pending_edges = Vec::new();
                     let mut path_error = None;
                     let mut path_work = 0.;
@@ -821,8 +842,7 @@ impl Renderer {
                     if pending_edges.len() > 8192 {
                         path_error = Some("vector exceeds 8192 flattened edges");
                     }
-                    let limit = (device.limits().max_storage_buffer_binding_size as usize)
-                        .min(32 * 1024 * 1024);
+                    let limit = (max_binding).min(32 * 1024 * 1024);
                     if ((edge_start + pending_edges.len()) * 32)
                         .max(32)
                         .next_power_of_two()
@@ -846,8 +866,17 @@ impl Renderer {
                             0.,
                         ]);
                     }
-                    let inverse = shape.transform.pixels(scale, scale).inverse();
-                    let clip_inverse = shape.clip_transform.pixels(scale, scale).inverse();
+                    // Almost every shape is untransformed: its inverse is the
+                    // scale's, worked out once per prepare.
+                    let invert = |t: crate::Transform| {
+                        if t == crate::Transform::IDENTITY {
+                            unscale.as_ref().copied().map_err(|e| Error(e.0))
+                        } else {
+                            t.pixels(scale, scale).inverse()
+                        }
+                    };
+                    let inverse = invert(shape.transform);
+                    let clip_inverse = invert(shape.clip_transform);
                     let (inverse, clip_inverse) = match (inverse, clip_inverse) {
                         (Ok(a), Ok(b))
                             if layers.iter().all(|l| {
@@ -868,9 +897,7 @@ impl Renderer {
                         }
                     };
                     let transform_index = self.transforms.bytes.len() / 80;
-                    if (self.transforms.bytes.len() + 80).next_power_of_two()
-                        > device.limits().max_storage_buffer_binding_size as usize
-                    {
+                    if (self.transforms.bytes.len() + 80).next_power_of_two() > max_binding {
                         self.problems.push(Problem {
                             item: index,
                             reason: "transform buffer limit exceeded",
@@ -891,7 +918,7 @@ impl Renderer {
                         self.transforms.push(&[m.0[1][0], m.0[1][1], m.0[1][2], 0.]);
                     }
                     self.transforms.push(&clip_range);
-                    for (l, (ranges, path_bounds)) in layers.into_iter().zip(prepared) {
+                    for (l, &(ranges, path_bounds)) in layers.iter().zip(&prepared) {
                         let path_range = (l.vector_paths.is_some()
                             || l.primitive.is_some()
                             || l.vector_stroke.is_some())
@@ -1297,24 +1324,26 @@ impl Renderer {
                 }
             }
         }
-        let order: Vec<u64> = self
-            .draws
-            .iter()
-            .enumerate()
-            .flat_map(|(item, draws)| {
-                draws.iter().map(move |d| match d {
-                    Draw::Image(r, _, id) => [item as u64, 5, *id, u64::from(r.start)],
-                    Draw::Scope(_, id) => [item as u64, 6, *id, 0],
-                    Draw::Composite(_, id) => [item as u64, 4, *id, 0],
-                    Draw::Shapes(r) => [item as u64, 1, u64::from(r.start), u64::from(r.end)],
-                    Draw::Text(instance, _, id) => [item as u64, 2, u64::from(*instance), *id],
-                    Draw::ShadowedText(instance, _, id, _) => {
-                        [item as u64, 3, u64::from(*instance), *id]
-                    }
+        let mut order = std::mem::take(&mut self.next_order);
+        order.clear();
+        order.extend(
+            self.draws
+                .iter()
+                .enumerate()
+                .flat_map(|(item, draws)| {
+                    draws.iter().map(move |d| match d {
+                        Draw::Image(r, _, id) => [item as u64, 5, *id, u64::from(r.start)],
+                        Draw::Scope(_, id) => [item as u64, 6, *id, 0],
+                        Draw::Composite(_, id) => [item as u64, 4, *id, 0],
+                        Draw::Shapes(r) => [item as u64, 1, u64::from(r.start), u64::from(r.end)],
+                        Draw::Text(instance, _, id) => [item as u64, 2, u64::from(*instance), *id],
+                        Draw::ShadowedText(instance, _, id, _) => {
+                            [item as u64, 3, u64::from(*instance), *id]
+                        }
+                    })
                 })
-            })
-            .flatten()
-            .collect();
+                .flatten(),
+        );
         self.images.retain(|s| s.used);
         self.failed_images.retain(|_, failure| failure.1);
         self.masks.retain(|_, slot| slot.used);
@@ -1369,7 +1398,7 @@ impl Renderer {
             report.changed = true;
         }
         report.changed |= report.textures_created > 0 || order != self.order;
-        self.order = order;
+        self.next_order = std::mem::replace(&mut self.order, order);
         Ok(report)
     }
 
@@ -1390,13 +1419,19 @@ impl Renderer {
 
     fn prepare_clips(
         &mut self,
-        device: &wgpu::Device,
+        max_binding: usize,
         clips: &[crate::Clip],
         scale: f32,
         screen: Rect,
     ) -> Result<([f32; 4], Rect), Error> {
         if clips.len() > 128 {
             return Err(Error("clip stack exceeds 128 clips"));
+        }
+        if clips.is_empty() {
+            return Ok((
+                [(self.clip_data.bytes.len() / 16) as f32, 0., 0., 0.],
+                screen,
+            ));
         }
         let mut data = Vec::new();
         let mut visible = screen;
@@ -1442,7 +1477,7 @@ impl Renderer {
         if (self.clip_data.bytes.len() + data.len() * 16)
             .max(16)
             .next_power_of_two()
-            > device.limits().max_storage_buffer_binding_size as usize
+            > max_binding
         {
             return Err(Error("clip buffer limit exceeded"));
         }

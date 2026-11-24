@@ -72,6 +72,18 @@ pixel against writing the same piece at the offset by hand, not against Figma.
    from 7.3 ms to 0.5–0.7 ms, and adding an item ahead of both from 10 ms to
    0.3 ms with no textures created. Realistic panels, text, intermediate sizes
    and the host example are still open.
+   **Steady state 2026-11-24:** the same example now re-prepares UNCHANGED
+   canvases (fills, fill + stroke, fill + stroke + shadow, at 24/200/2000
+   shapes, and Switchblade's 24-shape info drawer) and reports the median per
+   frame and per shape — a host's per-frame floor. Per-shape overhead was
+   cut 2.9–3.9× with identical output (a plain rect 0.55 → 0.15 µs, the drawer
+   16.5 → 5.0 µs; M-series laptop on battery): `Shape::problem` checks
+   finiteness without collecting, the renderer validates each shape once
+   (`layers_unchecked`), per-shape scratch and per-item draw lists are
+   reused, `device.limits()` is read once per prepare, untransformed shapes
+   share one inverse, and layers are no longer moved out of their scratch.
+   An unchanged canvas still re-encodes every shape to compare bytes; skipping
+   unchanged shapes outright is the next lever if a host needs it.
    **Suggested 2026-11-24, most valuable first; measure each before changing it:**
    - `cargo clippy --features wgpu --locked -- -D warnings` fails: `is_rtl_char`
      (`src/text.rs`) is unused without `text-coretext`. Fix it and add that

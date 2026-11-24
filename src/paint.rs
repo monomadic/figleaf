@@ -557,12 +557,13 @@ impl Shape {
                 return Some(e.0);
             }
         }
-        if let Err(e) = self
-            .transform
-            .inverse()
-            .and_then(|_| self.clip_transform.inverse())
-        {
-            return Some(e.0);
+        // The identity always inverts; most shapes carry it.
+        for t in [self.transform, self.clip_transform] {
+            if t != crate::Transform::IDENTITY
+                && let Err(e) = t.inverse()
+            {
+                return Some(e.0);
+            }
         }
         if let Some(paths) = &self.stroke_geometry {
             if self.vector_paths.is_none()
@@ -652,11 +653,15 @@ impl Shape {
         {
             return Some("dashes require uniform borders or vector strokes without effects");
         }
-        let mut numbers = self.radii.to_vec();
-        numbers.extend(self.clip.map_or([0.; 4], |c| c.radii));
-        numbers.extend(self.clip.map_or([0.; 4], |c| c.radii_y));
-        numbers.push(self.opacity);
-        numbers.extend(self.stroke_weights.into_iter().flatten());
+        // Every number the shape carries must be finite. Checked as it goes
+        // rather than collected: this runs for every shape on every prepare.
+        let mut finite = true;
+        let mut check = |values: &[f32]| finite &= values.iter().all(|v| v.is_finite());
+        check(&self.radii);
+        check(&self.clip.map_or([0.; 4], |c| c.radii));
+        check(&self.clip.map_or([0.; 4], |c| c.radii_y));
+        check(&[self.opacity]);
+        check(&self.stroke_weights.unwrap_or_default());
         let mut bad_gradient = false;
         for (index, fill) in self.fills.iter().chain(&self.stroke_paints).enumerate() {
             match fill {
@@ -670,12 +675,12 @@ impl Shape {
                         return Some(e.0);
                     }
                 }
-                Paint::Solid(color) => numbers.extend(color),
+                Paint::Solid(color) => check(color),
                 Paint::Linear(g) | Paint::Gradient(g) => {
-                    numbers.push(g.opacity);
+                    check(&[g.opacity]);
                     for s in &g.stops {
-                        numbers.push(s.offset);
-                        numbers.extend(s.color);
+                        check(&[s.offset]);
+                        check(&s.color);
                     }
                     let visible = index >= self.fills.len()
                         || self.vector_paths.is_some()
@@ -687,14 +692,14 @@ impl Shape {
             }
         }
         if let Some(s) = self.stroke {
-            numbers.push(s.width);
-            numbers.extend(s.color);
+            check(&[s.width]);
+            check(&s.color);
         }
         for s in &self.shadows {
-            numbers.extend([s.blur, s.spread, s.offset[0], s.offset[1]]);
-            numbers.extend(s.color);
+            check(&[s.blur, s.spread, s.offset[0], s.offset[1]]);
+            check(&s.color);
         }
-        numbers.extend(self.line);
+        check(&[self.line.unwrap_or(0.)]);
         // A line's box runs from its start to its end, either way round.
         let rect = match self.line {
             Some(_) => Rect::new(
@@ -712,7 +717,7 @@ impl Shape {
         } else if rect.validate().is_err() || self.clip.is_some_and(|c| c.rect.validate().is_err())
         {
             Some("invalid rectangle")
-        } else if !numbers.iter().all(|v| v.is_finite()) {
+        } else if !finite {
             Some("non-finite shape value")
         } else if self.radii.iter().any(|r| *r < 0.)
             || self.clip.is_some_and(|c| c.radii.iter().any(|r| *r < 0.))
@@ -773,6 +778,13 @@ impl Shape {
         if self.problem().is_some() {
             return;
         }
+        self.layers_unchecked(out);
+    }
+
+    /// [`layers`](Self::layers) for a caller that has just checked
+    /// [`problem`](Self::problem) itself: the renderer, which would otherwise
+    /// validate every shape twice per prepare.
+    pub(crate) fn layers_unchecked<'a>(&'a self, out: &mut Vec<Layer<'a>>) {
         // How far the stroke reaches outside and inside the shape's edge.
         let widths = self
             .stroke
