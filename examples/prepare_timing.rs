@@ -222,4 +222,51 @@ fn steady_state(gpu: &support::Gpu, renderer: &mut Renderer) {
         "Switchblade info drawer (24)",
         us / 24.
     );
+
+    // The other side of the cache: every shape changes every frame (a fade),
+    // so nothing is reused and every shape is cached again.
+    println!("every shape changed every frame");
+    for n in [24, 2000] {
+        let frames = [many(n, 1), many_tinted(n, 0xFFFFFF40)];
+        let reps = (200_000 / n).clamp(50, 5000);
+        let mut samples: Vec<f64> = (0..15)
+            .map(|_| {
+                let start = Instant::now();
+                for i in 0..reps {
+                    renderer
+                        .prepare(
+                            &gpu.device,
+                            &gpu.queue,
+                            &frames[i % 2],
+                            target,
+                            scale,
+                            &mut NoText,
+                        )
+                        .unwrap();
+                }
+                start.elapsed().as_secs_f64() * 1e6 / reps as f64
+            })
+            .collect();
+        samples.sort_by(f64::total_cmp);
+        let us = samples[samples.len() / 2];
+        println!(
+            "  {:34} {us:10.1} {:10.3}",
+            format!("{n} × fill + stroke"),
+            us / n as f64
+        );
+    }
+}
+
+/// `many(n, 1)` with another stroke colour: every shape differs.
+fn many_tinted(n: usize, stroke: u32) -> Canvas {
+    let mut c = Canvas::new();
+    for i in 0..n {
+        let rect = Rect::new((i % 50) as f32 * 30., (i / 50) as f32 * 30., 24., 24.);
+        c.shape(Shape::rect(rect).radius(6.).fill(hexa(0x000000AD)).stroke(
+            1.,
+            hexa(stroke),
+            StrokeAlign::Inside,
+        ));
+    }
+    c
 }

@@ -110,6 +110,23 @@ enum Draw {
     ShadowedText(u32, wgpu::BindGroup, u64, wgpu::BindGroup),
 }
 
+/// What one plain shape wrote last prepare, so an identical shape at the same
+/// buffer offsets can copy its bytes instead of being encoded again.
+///
+/// Every value a shape encodes is either its own (and so equal when the shape
+/// is), the prepare's target and scale (part of the cache key), or an offset
+/// into a buffer (equal when every buffer starts where it did). So equal shape
+/// plus equal starting offsets means equal bytes. Shapes with image or pattern
+/// paints are never cached: they also touch texture slots.
+struct CachedShape {
+    shape: crate::Shape,
+    /// Byte lengths of the shape, transform, clip, edge and gradient buffers
+    /// before and after the shape was encoded.
+    starts: [usize; 5],
+    ends: [usize; 5],
+    draws: Vec<Range<u32>>,
+}
+
 struct Instances {
     buffer: wgpu::Buffer,
     capacity: usize,
@@ -272,6 +289,13 @@ pub struct Renderer {
     /// Line breaks of wrapped text, kept while the text stays on the canvas.
     wraps: HashMap<WrapKey, (Result<Vec<String>, &'static str>, bool)>,
     order: Vec<u64>,
+    /// Per canvas item, what an unchanged plain shape can reuse.
+    shape_cache: Vec<Option<CachedShape>>,
+    /// The target and scale the cache was built at.
+    cache_key: Option<([u32; 2], u32)>,
+    /// False until a prepare finishes: only then do the uploaded bytes hold
+    /// what the cache describes.
+    cache_valid: bool,
     /// This prepare's order, built in place and swapped with `order`.
     next_order: Vec<u64>,
     problems: Vec<Problem>,
@@ -456,6 +480,9 @@ impl Renderer {
             draws: Vec::new(),
             wraps: HashMap::new(),
             order: Vec::new(),
+            shape_cache: Vec::new(),
+            cache_key: None,
+            cache_valid: false,
             next_order: Vec::new(),
             problems: Vec::new(),
         }
@@ -564,6 +591,14 @@ impl Renderer {
         let mut layers = Vec::new();
         let mut prepared = Vec::new();
         let unscale = crate::Transform::IDENTITY.pixels(scale, scale).inverse();
+        let key = (target, scale.to_bits());
+        if !self.cache_valid || self.cache_key != Some(key) {
+            self.shape_cache.clear();
+        }
+        self.cache_valid = false;
+        self.cache_key = Some(key);
+        self.shape_cache.truncate(canvas.items().len());
+        self.shape_cache.resize_with(canvas.items().len(), || None);
         for (index, item) in canvas.items().iter().enumerate() {
             let scope = match item {
                 Item::Composite(c) => Some(Ok(Cow::Borrowed(c))),
@@ -611,6 +646,19 @@ impl Renderer {
                         reason: e.0,
                     });
                 }
+                continue;
+            }
+            // An unchanged plain shape at unchanged offsets: copy last
+            // prepare's bytes. Otherwise it is encoded below and cached again.
+            let cached = self.shape_cache[index].take();
+            let starts = self.offsets();
+            let problems_before = self.problems.len();
+            if let (Item::Shape(shape), Some(c)) = (item, cached)
+                && c.shape == *shape
+                && self.reuse(&c)
+            {
+                self.draws[index].extend(c.draws.iter().cloned().map(Draw::Shapes));
+                self.shape_cache[index] = Some(c);
                 continue;
             }
             let clips = match item {
@@ -1098,6 +1146,25 @@ impl Renderer {
                             None => Draw::Shapes(end - 1..end),
                         });
                     }
+                    let textured =
+                        shape.fills.iter().chain(&shape.stroke_paints).any(|p| {
+                            matches!(p, crate::Paint::Image(_) | crate::Paint::Pattern(_))
+                        });
+                    if !textured && self.problems.len() == problems_before {
+                        let draws = self.draws[index]
+                            .iter()
+                            .filter_map(|d| match d {
+                                Draw::Shapes(r) => Some(r.clone()),
+                                _ => None,
+                            })
+                            .collect();
+                        self.shape_cache[index] = Some(CachedShape {
+                            shape: shape.clone(),
+                            starts,
+                            ends: self.offsets(),
+                            draws,
+                        });
+                    }
                 }
                 Item::Text(t) => {
                     if let Err(e) = t
@@ -1399,6 +1466,7 @@ impl Renderer {
         }
         report.changed |= report.textures_created > 0 || order != self.order;
         self.next_order = std::mem::replace(&mut self.order, order);
+        self.cache_valid = true;
         Ok(report)
     }
 
@@ -1415,6 +1483,44 @@ impl Renderer {
                 resource: buffer.as_entire_binding(),
             }],
         })
+    }
+
+    /// Byte lengths of the buffers a plain shape writes, in `CachedShape` order.
+    fn offsets(&self) -> [usize; 5] {
+        [
+            self.shapes.bytes.len(),
+            self.transforms.bytes.len(),
+            self.clip_data.bytes.len(),
+            self.path_edges.bytes.len(),
+            self.gradient_data.bytes.len(),
+        ]
+    }
+
+    /// Copies `cached`'s bytes from the last upload, if every buffer is where
+    /// it was and the last upload still holds them. False leaves nothing
+    /// written.
+    fn reuse(&mut self, cached: &CachedShape) -> bool {
+        if self.offsets() != cached.starts {
+            return false;
+        }
+        let buffers = [
+            &mut self.shapes,
+            &mut self.transforms,
+            &mut self.clip_data,
+            &mut self.path_edges,
+            &mut self.gradient_data,
+        ];
+        if buffers
+            .iter()
+            .zip(cached.ends)
+            .any(|(b, end)| b.uploaded.len() < end)
+        {
+            return false;
+        }
+        for ((b, start), end) in buffers.into_iter().zip(cached.starts).zip(cached.ends) {
+            b.bytes.extend_from_slice(&b.uploaded[start..end]);
+        }
+        true
     }
 
     fn prepare_clips(

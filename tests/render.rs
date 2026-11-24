@@ -169,6 +169,109 @@ fn an_unchanged_canvas_uploads_nothing_and_problems_are_reported() {
     assert_eq!(problems, [(0, "invalid rectangle"), (1, "no text backend")]);
 }
 
+/// One frame of a host's UI: every kind of plain shape the cache may reuse
+/// (fill, stroke, shadows, gradient, rounded clip stack, vector, line), one
+/// with a problem, and text between them. `tint` recolours one shape and
+/// `lead` adds shapes ahead of the rest, shifting every buffer offset.
+fn frame(tint: u32, lead: usize) -> Canvas {
+    use figleaf::{Clip, VectorPath, WindingRule};
+    let mut c = Canvas::new();
+    for i in 0..lead {
+        c.shape(Shape::rect(Rect::new(2. + i as f32 * 6., 2., 4., 4.)).fill(hex(0x00FF00)));
+    }
+    c.shape(
+        Shape::rect(Rect::new(4., 10., 30., 20.))
+            .radius(5.)
+            .fill(hex(tint)),
+    );
+    c.shape(
+        Shape::rect(Rect::new(40., 10., 30., 20.))
+            .radius(4.)
+            .fill(hexa(0x0000FFCC))
+            .stroke(2., hex(0xFFFFFF), StrokeAlign::Inside)
+            .shadow(Shadow::drop(hexa(0x00000080), [0., 2.], 4.))
+            .shadow(Shadow::inner(hexa(0x00000080), [0., 1.], 2.)),
+    );
+    c.shape(Shape::rect(Rect::new(0., 0., f32::NAN, 4.)).fill(hex(0)));
+    c.text(Text::new("label", Rect::new(0., 0., 50., 16.)));
+    c.shape(
+        Shape::rect(Rect::new(4., 34., 60., 20.)).gradient(
+            LinearGradient::horizontal()
+                .stop(0., hex(0xFF0000))
+                .stop(1., hex(0x0000FF)),
+        ),
+    );
+    c.shape(
+        Shape::rect(Rect::new(70., 34., 26., 20.))
+            .fill(hex(0xFFFF00))
+            .intersect_clip(Clip::rounded_rect(Rect::new(72., 36., 20., 16.), [6.; 4])),
+    );
+    let path = VectorPath::new(WindingRule::NonZero)
+        .move_to([0., 0.])
+        .line_to([12., 0.])
+        .line_to([6., 10.])
+        .close();
+    c.shape(Shape::vector(Rect::new(76., 10., 12., 10.), vec![path]).fill(hex(0xFF00FF)));
+    c.shape(Shape::line([4., 57.], [90., 57.], 2.).fill(hex(0xFFFFFF)));
+    c
+}
+
+/// Reusing an unchanged shape's bytes must never change what is drawn: a
+/// renderer carried across frames (a change in the middle, shapes added in
+/// front so every offset moves, shapes removed, a scale change) draws exactly
+/// what a fresh renderer draws for the same canvas.
+#[test]
+fn reused_shapes_draw_exactly_what_fresh_ones_do() {
+    let gpu = Gpu::new();
+    let mut carried = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+    let frames = [
+        (frame(0xFF0000, 0), 1.),
+        (frame(0xFF0000, 0), 1.),
+        (frame(0x00FFFF, 0), 1.),
+        (frame(0x00FFFF, 3), 1.),
+        (frame(0x00FFFF, 3), 1.),
+        (frame(0x00FFFF, 1), 1.),
+        (frame(0x00FFFF, 1), 2.),
+        (frame(0x00FFFF, 1), 2.),
+    ];
+    for (i, (canvas, scale)) in frames.iter().enumerate() {
+        let got = gpu.render(
+            &mut carried,
+            canvas,
+            [100, 60],
+            *scale,
+            [0.; 4],
+            &mut NoText,
+        );
+        let mut fresh = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+        let want = gpu.render(&mut fresh, canvas, [100, 60], *scale, [0.; 4], &mut NoText);
+        assert!(
+            got.rgba == want.rgba,
+            "frame {i} differs from a fresh render"
+        );
+        let problems = |r: &Renderer| {
+            r.problems()
+                .iter()
+                .map(|p| (p.item, p.reason))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(problems(&carried), problems(&fresh), "frame {i}");
+    }
+    // And a repeat still uploads nothing.
+    let (last, scale) = &frames[7];
+    let report = carried
+        .prepare(
+            &gpu.device,
+            &gpu.queue,
+            last,
+            [100, 60],
+            *scale,
+            &mut NoText,
+        )
+        .unwrap();
+    assert_eq!((report.changed, report.uploaded_bytes), (false, 0));
+}
+
 #[test]
 fn black_darkens_an_srgb_target_as_it_does_in_figma() {
     // Black at 50% over white is 128 in Figma, which blends encoded values.

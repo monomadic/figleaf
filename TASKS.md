@@ -82,8 +82,15 @@ pixel against writing the same piece at the offset by hand, not against Figma.
    (`layers_unchecked`), per-shape scratch and per-item draw lists are
    reused, `device.limits()` is read once per prepare, untransformed shapes
    share one inverse, and layers are no longer moved out of their scratch.
-   An unchanged canvas still re-encodes every shape to compare bytes; skipping
-   unchanged shapes outright is the next lever if a host needs it.
+   **Then:** an unchanged plain shape at unchanged buffer offsets now copies
+   last prepare's bytes instead of being encoded (`CachedShape`; textured
+   shapes and shapes with problems are never cached). Unchanged canvases are
+   8–11× faster than before either pass (a plain rect ~0.07 µs, the drawer
+   1.8 µs); a canvas whose every shape changes each frame pays ~40% more than
+   without the cache (0.26 → 0.36 µs per shape) for the compare and clone.
+   `reused_shapes_draw_exactly_what_fresh_ones_do` checks the cache against a
+   fresh renderer. Not yet: shapes after an inserted or removed one miss,
+   because their offsets moved — relative offsets would let them hit too.
    **Suggested 2026-11-24, most valuable first; measure each before changing it:**
    - `cargo clippy --features wgpu --locked -- -D warnings` fails: `is_rtl_char`
      (`src/text.rs`) is unused without `text-coretext`. Fix it and add that
