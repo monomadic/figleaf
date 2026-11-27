@@ -3889,3 +3889,85 @@ fn scopes_and_masks_are_kept_when_earlier_items_come_and_go() {
     prepare(&mut renderer, &Canvas::new());
     assert!(prepare(&mut renderer, &build(1)).textures_created > 0);
 }
+
+/// Synthetic. Laid-out text with no effects is drawn as shapes among the
+/// host's items: it keeps the host's item index for ranges and problems, and
+/// moving it by whole pixels rasterizes nothing and creates no texture.
+#[cfg(feature = "text-coretext")]
+#[test]
+fn laid_out_text_draws_in_place_keeps_its_index_and_moves_for_free() {
+    use figleaf::text::{FontSource, coretext::CoreText};
+    let latin = include_bytes!("../fonts/JetBrainsMono-wght-2.211.ttf");
+    let hebrew = include_bytes!("../fonts/NotoSansHebrew.ttf");
+    let fonts =
+        [latin.as_slice(), hebrew.as_slice()].map(|bytes| Some(FontSource { bytes, axes: &[] }));
+    let mut backend = CoreText::new(&fonts)
+        .unwrap()
+        .with_fallback_fonts(&[1])
+        .unwrap();
+    let canvas = |x: f32, font: usize| {
+        let mut c = Canvas::new();
+        c.shape(Shape::rect(Rect::new(0., 0., 10., 10.)).fill(hex(0xFF0000)));
+        c.text(
+            Text::new("שלום", Rect::new(x, 20., 80., 20.))
+                .font(font)
+                .size(16., 20.)
+                .color(hex(0xFFFFFF)),
+        );
+        c.shape(Shape::rect(Rect::new(90., 50., 10., 10.)).fill(hex(0x0000FF)));
+        c
+    };
+    let gpu = Gpu::new();
+    let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    let c = canvas(10., 0);
+    let size = [100, 60];
+    let all = gpu.render(&mut renderer, &c, size, 1., [0.; 4], &mut backend);
+    assert!(renderer.problems().is_empty(), "{:?}", renderer.problems());
+    assert_eq!(all.pixel(5, 5), [255, 0, 0, 255]);
+    assert_eq!(all.pixel(95, 55), [0, 0, 255, 255]);
+    let ink = |image: &Image| {
+        (0..100)
+            .flat_map(|x| (20..40).map(move |y| (x, y)))
+            .filter(|&(x, y)| image.pixel(x, y)[3] > 0)
+            .map(|(x, _)| x)
+            .min()
+    };
+    let left = ink(&all).expect("the text is drawn");
+    // Each of the host's three items is still one range.
+    let only = |renderer: &mut Renderer, backend: &mut CoreText, items| {
+        gpu.render_items(renderer, &c, size, 1., [0.; 4], backend, items)
+    };
+    let text = only(&mut renderer, &mut backend, 1..2);
+    assert_eq!(ink(&text), Some(left));
+    assert_eq!(text.pixel(5, 5), [0; 4]);
+    assert_eq!(text.pixel(95, 55), [0; 4]);
+    let last = only(&mut renderer, &mut backend, 2..3);
+    assert_eq!(ink(&last), None);
+    assert_eq!(last.pixel(95, 55), [0, 0, 255, 255]);
+    // Unchanged: nothing uploaded. Moved by whole pixels: no new texture.
+    let prepare = |renderer: &mut Renderer, backend: &mut CoreText, c: &Canvas| {
+        renderer
+            .prepare(&gpu.device, &gpu.queue, c, size, 1., backend)
+            .unwrap()
+    };
+    prepare(&mut renderer, &mut backend, &c);
+    let same = prepare(&mut renderer, &mut backend, &c);
+    assert!(!same.changed && same.uploaded_bytes == 0 && same.textures_created == 0);
+    let moved_canvas = canvas(13., 0);
+    let moved = prepare(&mut renderer, &mut backend, &moved_canvas);
+    assert!(moved.changed && moved.textures_created == 0);
+    let image = gpu.render(
+        &mut renderer,
+        &moved_canvas,
+        size,
+        1.,
+        [0.; 4],
+        &mut backend,
+    );
+    assert_eq!(ink(&image), Some(left + 3));
+    // A text that cannot be drawn is reported under the host's index.
+    let bad = canvas(10., 5);
+    gpu.render(&mut renderer, &bad, size, 1., [0.; 4], &mut backend);
+    assert_eq!(renderer.problems().len(), 1);
+    assert_eq!(renderer.problems()[0].item, 1);
+}

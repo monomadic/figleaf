@@ -570,15 +570,25 @@ rasterizing and no textures. Automatic height on this path is the tallest
 natural height among the fonts the string uses, resolved once per string and
 style.
 
-Text that needs layout is drawn through an offscreen scope the size of the
-target and is rendered again whenever it moves or the target changes: other
-scripts, symbols outside the Latin scope, emoji, styled runs, decorations,
-text case, lists, paragraph spacing, strokes and paint stacks. `cargo run
---release --example text_timing --features wgpu,text-coretext` times both
-(synthetic, not a Figma design). On an M-series Mac at 2560 × 1448, fourteen
-moved labels cost about 0.01 ms cached and about 19 ms laid out. Until
-2026-11-28 any non-ASCII character and any automatic line height also took
-the laid-out path.
+Text that needs layout (other scripts, symbols outside the Latin scope,
+emoji, styled runs, decorations, text case, lists, paragraph spacing, strokes
+and paint stacks) is laid out and rasterized once, then drawn as line images
+or glyph outlines among the host's other items. It keeps its item index for
+`draw_items` and `problems`. Moving it costs nothing more while its box sits
+on whole pixels (x a whole physical pixel, y a whole unit) and has no
+transform; elsewhere it is built again where it lands.
+
+Only text with an effect of its own still goes through an offscreen scope the
+size of the target, redrawn whenever it moves or the target changes: a drop
+or inner shadow, or a blend mode on a fill or stroke.
+
+`cargo run --release --example text_timing --features wgpu,text-coretext`
+times moved labels (synthetic, not a Figma design). On an M-series Mac at
+2560 × 1448, fourteen moved labels cost 0.01–0.03 ms in every case it lists.
+Until 2026-11-28 any non-ASCII character, any automatic line height and all
+laid-out text took the offscreen scope, at about 20 ms for the same labels.
+The fourteen text comparisons beside Figma in this document give the same
+differences before and after that change.
 
 `cargo run --example auto_height --all-features` renders generated Rust
 [beside Figma](auto-height-compare.png): plain/mixed fonts and sizes, wrapping,

@@ -1534,6 +1534,12 @@ impl Canvas {
         &self.items
     }
 
+    /// Adds an item as it is. For the renderer, which rebuilds a canvas with
+    /// some items replaced.
+    #[cfg(feature = "wgpu")]
+    pub(crate) fn push(&mut self, item: Item) {
+        self.items.push(item);
+    }
     /// Adds everything on `other`, moved by `offset` in this canvas's space:
     /// the way to place a piece the Figma plugin exported, which always draws
     /// with its top left at the origin. Shapes, text, their clips, effects,

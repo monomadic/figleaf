@@ -20,14 +20,15 @@ Placing an exported piece (2026-11-20): `Canvas::append_at(piece, offset)`
 moves a whole canvas, clips, effects and masks included; checked pixel for
 pixel against writing the same piece at the offset by hand, not against Figma.
 
-Cached text scope (2026-11-28): Latin text beyond ASCII and automatic line
-heights now draw from cached masks instead of an offscreen scope per string;
-found from trakjak, where fourteen such labels cost 27 ms a frame on resize.
-`cargo run --release --example text_timing --features wgpu,text-coretext`
-times it (synthetic). Still open: text that needs layout (other scripts,
-emoji, styled runs) allocates target-sized textures per string and re-renders
-when it moves, about 1.4 ms and six textures a label; size its scope to the
-text and cache it independent of position.
+Text without scopes (2026-11-28): Latin text beyond ASCII and automatic line
+heights draw from cached masks, and laid-out text with no effect of its own
+is drawn as shapes among the host's items instead of through an offscreen
+scope per string; found from trakjak, where fourteen such labels cost 27 ms a
+frame on resize. `cargo run --release --example text_timing --features
+wgpu,text-coretext` times it (synthetic): about 20 ms before, 0.03 ms after.
+The fourteen text examples compared beside Figma print the same differences
+before and after. Still through a target-sized scope: text with a shadow or a
+blend mode.
 
 ## Ordered queue — 2026-11-24
 

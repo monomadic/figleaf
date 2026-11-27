@@ -15,6 +15,84 @@ pub(super) fn prepare(
     cache.insert(index, (t.clone(), scale), result.clone());
     result
 }
+/// The shapes a laid-out text comes to, when it has no effect that needs its
+/// own offscreen scope: line images or glyph outlines the caller draws in
+/// place of the text. `None` leaves the text to [`prepare`].
+///
+/// The shapes are built once with the text box at the origin and moved to
+/// where the box is, so a text that only moves is neither laid out nor
+/// rasterized again. That holds while the box sits on whole pixels (its
+/// glyphs snap to them); elsewhere, and under a transform, it is built in
+/// place and kept for as long as it stays there.
+pub(super) fn flat(
+    cache: &mut Pool<(Text, f32), Option<Arc<Canvas>>>,
+    index: usize,
+    t: &Text,
+    scale: f32,
+    backend: &mut dyn Backend,
+) -> Option<Canvas> {
+    if t.drop_shadow.is_some() || t.inner_shadow.is_some() {
+        return None;
+    }
+    let identity = crate::Transform::IDENTITY;
+    let whole = |v: f32| (v - v.round()).abs() < 1e-4;
+    let mut key = t.clone();
+    // Clips are in the canvas's space, not the text's: applied after placing.
+    key.clips.clear();
+    key.clip = None;
+    key.clip_transform = identity;
+    let mut offset = [0.; 2];
+    if t.transform == identity && whole(t.rect.x * scale) && whole(t.rect.y) {
+        offset = [t.rect.x, t.rect.y];
+        (key.rect.x, key.rect.y) = (0., 0.);
+    }
+    let built = match cache.find(index, |(text, s)| *text == key && *s == scale) {
+        Some(built) => built.clone(),
+        None => {
+            let built = build(&key, scale, backend)
+                .ok()
+                .and_then(plain)
+                .map(Arc::new);
+            cache.insert(index, (key, scale), built.clone());
+            built
+        }
+    }?;
+    let mut placed = Canvas::new();
+    placed.append_at((*built).clone(), offset);
+    let mut out = Canvas::new();
+    for item in placed.items() {
+        let crate::paint::Item::Shape(shape) = item else {
+            return None;
+        };
+        let mut shape = shape.clone();
+        shape.clips.extend(t.clips.iter().cloned());
+        if let Some(clip) = t.clip {
+            shape
+                .clips
+                .push(crate::Clip::rect(clip).transform(t.clip_transform));
+        }
+        out.shape(shape);
+    }
+    Some(out)
+}
+
+/// A scope's content, if drawing it straight onto the target gives the same
+/// picture as composing it offscreen first: nothing but plain shapes, at full
+/// opacity, with no blend, blur, shadow or clip of the scope's own.
+fn plain(scope: Composite) -> Option<Canvas> {
+    let simple =
+        scope.opacity == 1.
+            && scope.blend_mode == crate::BlendMode::Normal
+            && scope.layer_blur.is_none()
+            && scope.background_blur.is_none()
+            && scope.shadows.is_empty()
+            && scope.clips.is_empty()
+            && scope.content.items().iter().all(
+                |item| matches!(item, crate::paint::Item::Shape(s) if !composite::needs_scope(s)),
+            );
+    simple.then_some(scope.content)
+}
+
 pub(super) fn build(t: &Text, scale: f32, backend: &mut dyn Backend) -> Result<Composite, Error> {
     let runs = t.layout_source()?;
     if t.stroke.is_none()

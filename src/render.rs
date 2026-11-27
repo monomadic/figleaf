@@ -261,6 +261,12 @@ pub struct Renderer {
     scope_pipeline: wgpu::RenderPipeline,
     scope_cache: Pool<composite::Key, (wgpu::BindGroup, u64)>,
     rich_cache: Pool<(crate::Text, f32), Result<crate::Composite, Error>>,
+    /// Laid-out text drawn as plain shapes, by text (box at the origin where
+    /// it can be moved) and scale.
+    flat_cache: Pool<(crate::Text, f32), Option<std::sync::Arc<Canvas>>>,
+    /// Where each host item begins among the prepared items, with the total
+    /// last; empty when they map one to one.
+    spans: Vec<usize>,
     /// Resolved automatic line heights, by string and style.
     natural_heights: std::collections::HashMap<(String, [u32; 4]), f32>,
     failed_scopes: HashMap<usize, (String, &'static str)>,
@@ -457,6 +463,8 @@ impl Renderer {
             scope_pipeline,
             scope_cache: Pool::new(),
             rich_cache: Pool::new(),
+            flat_cache: Pool::new(),
+            spans: Vec::new(),
             natural_heights: Default::default(),
             failed_scopes: HashMap::new(),
             composites: Pool::new(),
@@ -510,6 +518,55 @@ impl Renderer {
     /// stays on the canvas. Mask scopes render to cached offscreen targets here;
     /// this submits their GPU work before the host encodes its drawing pass.
     pub fn prepare(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        canvas: &Canvas,
+        target: [u32; 2],
+        scale: f32,
+        text: &mut dyn Backend,
+    ) -> Result<Preparation, Error> {
+        if !scale.is_finite() || scale <= 0. || target.contains(&0) {
+            return Err(Error("invalid scale or target size"));
+        }
+        let laid_out = |item: &Item| matches!(item, Item::Text(t) if t.needs_layout());
+        self.spans.clear();
+        if !canvas.items().iter().any(laid_out) {
+            self.flat_cache.slots.clear();
+            return self.prepare_expanded(device, queue, canvas, target, scale, text);
+        }
+        // Laid-out text with no effects of its own is drawn as the shapes it
+        // comes to, among the other items, instead of through an offscreen
+        // scope the size of the target. `spans` records where each of the
+        // host's items begins in the expanded list.
+        self.flat_cache.begin();
+        let mut expanded = Canvas::new();
+        for (index, item) in canvas.items().iter().enumerate() {
+            self.spans.push(expanded.items().len());
+            let shapes = match item {
+                Item::Text(t) if t.needs_layout() => {
+                    rich::flat(&mut self.flat_cache, index, t, scale, text)
+                }
+                _ => None,
+            };
+            match shapes {
+                Some(shapes) => shapes.items().iter().for_each(|s| expanded.push(s.clone())),
+                None => expanded.push(item.clone()),
+            }
+        }
+        self.spans.push(expanded.items().len());
+        self.flat_cache.sweep();
+        let report = self.prepare_expanded(device, queue, &expanded, target, scale, text);
+        // Problems name the host's item, once.
+        for problem in &mut self.problems {
+            problem.item = self.spans.partition_point(|start| *start <= problem.item) - 1;
+        }
+        self.problems.dedup();
+        report
+    }
+
+    /// `prepare`, for a canvas whose items are drawn one for one.
+    fn prepare_expanded(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -1734,7 +1791,7 @@ impl Renderer {
 
     /// Draws what the last `prepare` saw, over whatever the pass already holds.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        self.draw_items(pass, 0..self.draws.len());
+        self.draw_prepared(pass, 0..self.draws.len());
     }
 
     /// Draws only the canvas items in `items`, by index. A host with its own
@@ -1742,6 +1799,14 @@ impl Renderer {
     /// sets the pipeline, bind groups 0/1/2 and vertex buffer 0; the host restores
     /// its own afterwards. The scissor rectangle is left as the host set it.
     pub fn draw_items(&self, pass: &mut wgpu::RenderPass<'_>, items: Range<usize>) {
+        let items = match self.spans.len().checked_sub(1) {
+            Some(count) => self.spans[items.start.min(count)]..self.spans[items.end.min(count)],
+            None => items,
+        };
+        self.draw_prepared(pass, items);
+    }
+
+    fn draw_prepared(&self, pass: &mut wgpu::RenderPass<'_>, items: Range<usize>) {
         let end = items.end.min(self.draws.len());
         let mut run: Option<Range<u32>> = None;
         let flush = |pass: &mut wgpu::RenderPass<'_>, run: &mut Option<Range<u32>>| {
