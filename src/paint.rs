@@ -1301,8 +1301,21 @@ impl Text {
     #[cfg(feature = "wgpu")]
     pub(crate) fn needs_layout(&self) -> bool {
         self.has_rich_style()
-            || ((!self.string.is_ascii() || self.text_truncation != text::TextTruncation::Disabled)
+            || ((!self.is_single_line_latin()
+                || self.text_truncation != text::TextTruncation::Disabled)
                 && !self.uses_single_line_truncation())
+    }
+
+    /// Text the cached single-line masks can draw: the Latin scope, which
+    /// has no bidi, clusters or colour glyphs for layout to resolve. Accents,
+    /// dashes and a middle dot stay on that path; other scripts, symbols
+    /// outside the scope and emoji are laid out. Line breaks are ASCII and
+    /// belong to wrapping, as before.
+    #[cfg(feature = "wgpu")]
+    fn is_single_line_latin(&self) -> bool {
+        self.string
+            .chars()
+            .all(|c| c.is_ascii() || text::latin_char(c))
     }
 
     #[cfg(feature = "wgpu")]
@@ -1332,7 +1345,6 @@ impl Text {
             || self.text_decoration != text::TextDecoration::None
             || self.decoration_options != text::DecorationOptions::default()
             || self.text_case != text::TextCase::Original
-            || self.line_height == 0.
             || self.paragraph_spacing != 0.
             || self.paragraph_indent != 0.
     }

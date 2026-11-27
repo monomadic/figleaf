@@ -561,6 +561,25 @@ require an explicit/resolved height. Custom backends must implement
 path; unsupported or invalid metrics and missing fonts report problems.
 The plugin emits `.auto_line_height()` for Figma Auto instead of baking a height.
 
+### Which text is cached, and which is laid out
+
+Plain text in the Latin scope (accents, dashes, a middle dot, arrows and
+mathematical operators included), with an explicit or automatic line height,
+is drawn from cached masks: moving it or resizing the target costs no
+rasterizing and no textures. Automatic height on this path is the tallest
+natural height among the fonts the string uses, resolved once per string and
+style.
+
+Text that needs layout is drawn through an offscreen scope the size of the
+target and is rendered again whenever it moves or the target changes: other
+scripts, symbols outside the Latin scope, emoji, styled runs, decorations,
+text case, lists, paragraph spacing, strokes and paint stacks. `cargo run
+--release --example text_timing --features wgpu,text-coretext` times both
+(synthetic, not a Figma design). On an M-series Mac at 2560 × 1448, fourteen
+moved labels cost about 0.01 ms cached and about 19 ms laid out. Until
+2026-11-28 any non-ASCII character and any automatic line height also took
+the laid-out path.
+
 `cargo run --example auto_height --all-features` renders generated Rust
 [beside Figma](auto-height-compare.png): plain/mixed fonts and sizes, wrapping,
 blank paragraphs and centered alignment. Mean channel difference: 2.58/255 at

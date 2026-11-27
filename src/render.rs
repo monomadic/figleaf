@@ -261,6 +261,8 @@ pub struct Renderer {
     scope_pipeline: wgpu::RenderPipeline,
     scope_cache: Pool<composite::Key, (wgpu::BindGroup, u64)>,
     rich_cache: Pool<(crate::Text, f32), Result<crate::Composite, Error>>,
+    /// Resolved automatic line heights, by string and style.
+    natural_heights: std::collections::HashMap<(String, [u32; 4]), f32>,
     failed_scopes: HashMap<usize, (String, &'static str)>,
     composites: Pool<masked::Key, (wgpu::BindGroup, u64)>,
     failed_composites: HashMap<usize, masked::Failure>,
@@ -455,6 +457,7 @@ impl Renderer {
             scope_pipeline,
             scope_cache: Pool::new(),
             rich_cache: Pool::new(),
+            natural_heights: Default::default(),
             failed_scopes: HashMap::new(),
             composites: Pool::new(),
             failed_composites: HashMap::new(),
@@ -1167,6 +1170,49 @@ impl Renderer {
                     }
                 }
                 Item::Text(t) => {
+                    // Automatic line height: the tallest of the fonts the
+                    // string uses (a fallback font can be taller), resolved
+                    // once per string and style so the text keeps to cached
+                    // masks instead of being laid out again.
+                    let resolved;
+                    let t = if t.line_height == 0. {
+                        let style = t.style();
+                        let key = (t.string.clone(), style_bits(style));
+                        let height = match self.natural_heights.get(&key) {
+                            Some(height) => Ok(*height),
+                            None => {
+                                let mut run = text::TextRun::new(t.string.as_str());
+                                run.style = style;
+                                text.resolve_fonts(&[run]).and_then(|runs| {
+                                    runs.iter().try_fold(0f32, |tallest, run| {
+                                        Ok(tallest.max(text.natural_line_height(run.style)?))
+                                    })
+                                })
+                            }
+                        };
+                        match height {
+                            Ok(height) => {
+                                if self.natural_heights.len() >= 4096 {
+                                    self.natural_heights.clear();
+                                }
+                                self.natural_heights.insert(key, height);
+                                resolved = crate::Text {
+                                    line_height: height,
+                                    ..t.clone()
+                                };
+                                &resolved
+                            }
+                            Err(e) => {
+                                self.problems.push(Problem {
+                                    item: index,
+                                    reason: e.0,
+                                });
+                                continue;
+                            }
+                        }
+                    } else {
+                        t
+                    };
                     if let Err(e) = t
                         .transform
                         .inverse()
