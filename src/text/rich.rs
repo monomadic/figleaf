@@ -998,8 +998,6 @@ fn ellipsize(
     source: &str,
     line: &mut RunLine,
 ) -> Result<(), Error> {
-    let mut best = None;
-    let mut previous_fits = false;
     // Include the whole remaining paragraph, not just the old wrapped line.
     // Shape every candidate as a complete attributed line to retain kerning.
     let boundaries = backend.text_boundaries(source)?;
@@ -1024,7 +1022,9 @@ fn ellipsize(
             )
             .collect()
     };
-    for end in ends {
+    // The line cut at `end` with the ending marker appended; `None` when that
+    // exceeds the styled text resource limits.
+    let candidate = |end: usize| -> Option<Vec<TextRun>> {
         let end = line.source_start
             + source[line.source_start..end]
                 .trim_end_matches(super::break_space)
@@ -1059,29 +1059,49 @@ fn ellipsize(
         if !merged {
             candidate.push(ellipsis);
         }
-        // Do not shorten an otherwise fitting line just to satisfy a resource
-        // cap. Oversized candidates beyond the width do not invalidate an earlier
-        // fitting prefix of a valid 512-byte source.
-        if candidate.iter().map(|r| r.text.len()).sum::<usize>() > MAX_TEXT_BYTES
-            || candidate.len() > 128
-        {
-            if previous_fits || rtl {
-                return Err(Error("ellipsis exceeds the styled text resource limits"));
-            }
-            break;
-        }
-        let metrics = measure(backend, &candidate)?;
-        previous_fits = metrics.advance <= f64::from(line.available_width) + 0.001;
-        if previous_fits || best.is_none() {
-            let height = candidate
-                .iter()
-                .map(|r| r.style.line_height)
-                .reduce(f32::max)
-                .unwrap();
-            best = Some((candidate, metrics, height));
+        (candidate.iter().map(|r| r.text.len()).sum::<usize>() <= MAX_TEXT_BYTES
+            && candidate.len() <= 128)
+            .then_some(candidate)
+    };
+    // Candidates grow with `end`, so the ones within the resource limits are a
+    // prefix of `ends`, and the widest that fits is found by bisection: a
+    // handful of shapings instead of one per grapheme of the paragraph.
+    let limit = ends.partition_point(|&end| candidate(end).is_some());
+    let capped = limit < ends.len();
+    let available = f64::from(line.available_width) + 0.001;
+    let mut fitting = None;
+    let (mut lo, mut hi) = (0, limit);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let runs = candidate(ends[mid]).unwrap();
+        let metrics = measure(backend, &runs)?;
+        if metrics.advance <= available {
+            fitting = Some((mid, runs, metrics));
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
-    let (runs, metrics, height) = best.unwrap();
+    // Do not shorten an otherwise fitting line just to satisfy a resource
+    // cap. Oversized candidates beyond the width do not invalidate an earlier
+    // fitting prefix of a valid 512-byte source.
+    if capped && (rtl || fitting.as_ref().is_some_and(|(at, ..)| at + 1 == limit)) {
+        return Err(Error("ellipsis exceeds the styled text resource limits"));
+    }
+    let (runs, metrics) = match fitting {
+        Some((_, runs, metrics)) => (runs, metrics),
+        // Nothing fits: show the shortest candidate, as before.
+        None => {
+            let runs = candidate(ends[0]).ok_or(Error("ellipsis exceeds the styled text resource limits"))?;
+            let metrics = measure(backend, &runs)?;
+            (runs, metrics)
+        }
+    };
+    let height = runs
+        .iter()
+        .map(|r| r.style.line_height)
+        .reduce(f32::max)
+        .unwrap();
     if line
         .runs
         .first()
