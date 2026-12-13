@@ -148,6 +148,10 @@ pub struct Node {
     /// Figma degrees, positive counter-clockwise. Rotated nodes currently
     /// require fixed dimensions; their descendants can still be responsive.
     pub rotation: f32,
+    /// Figma's Flip vertical: the local y axis is mirrored before `rotation`
+    /// applies. Flip horizontal is a vertical flip plus 180 degrees. Same
+    /// requirements as rotation.
+    pub flip_vertical: bool,
     /// Visible stroke widths: top, right, bottom, left. Use zero when all
     /// stroke paints are hidden or absent; visible zero-opacity paints count.
     pub stroke_weights: [f32; 4],
@@ -173,6 +177,7 @@ impl Node {
             grid: None,
             grid_cell: GridCell::default(),
             rotation: 0.,
+            flip_vertical: false,
             stroke_weights: [0.; 4],
             stroke_align: StrokeAlign::Inside,
             strokes_included_in_layout: false,
@@ -239,7 +244,7 @@ impl<'a> Solver<'a> {
 
     fn rotated_flow(&self, i: usize) -> bool {
         let n = &self.nodes[i];
-        n.rotation != 0. && n.in_flow && n.parent.is_some_and(|p| self.nodes[p].layout.is_some())
+        n.transformed() && n.in_flow && n.parent.is_some_and(|p| self.nodes[p].layout.is_some())
     }
 
     fn grid_tracks(&mut self, i: usize, available: Option<f32>) -> Vec<f32> {
@@ -740,14 +745,14 @@ fn children_of(nodes: &[Node]) -> Result<Vec<Vec<usize>>, Error> {
         if !n.rotation.is_finite() {
             return Err(Error("invalid layout rotation"));
         }
-        if n.rotation != 0.
+        if n.transformed()
             && (n.sizing != [Sizing::Fixed; 2]
                 || n.constraints != [Constraint::Min; 2]
                 || n.measure_baseline
                 || n.first_baseline.is_some())
         {
             return Err(Error(
-                "rotated layout nodes require fixed sizing, min constraints and no baseline",
+                "rotated or flipped layout nodes require fixed sizing, min constraints and no baseline",
             ));
         }
         if let Some(g) = &n.grid {
@@ -879,7 +884,7 @@ fn children_of(nodes: &[Node]) -> Result<Vec<Vec<usize>>, Error> {
                 if nodes[c].sizing[1] == Sizing::Fill {
                     return Err(Error("fill-height baseline dependencies are unsupported"));
                 }
-                if nodes[c].rotation != 0. {
+                if nodes[c].transformed() {
                     return Err(Error("rotated baseline descendants are unsupported"));
                 }
                 pending.extend(&children[c]);
@@ -1040,7 +1045,12 @@ fn local_size(n: &Node) -> [f32; 2] {
 
 fn rotation(n: &Node) -> Transform {
     let (sin, cos) = (f64::from(n.rotation).to_radians()).sin_cos();
-    Transform::new([[cos as f32, sin as f32, 0.], [-sin as f32, cos as f32, 0.]])
+    let rotation = Transform::new([[cos as f32, sin as f32, 0.], [-sin as f32, cos as f32, 0.]]);
+    if n.flip_vertical {
+        rotation.compose(Transform::new([[1., 0., 0.], [0., -1., 0.]]))
+    } else {
+        rotation
+    }
 }
 
 fn rotation_bounds(n: &Node) -> Rect {
@@ -1052,7 +1062,7 @@ fn rotation_bounds(n: &Node) -> Rect {
 // use the original local box. Absolute offsets already name the local origin.
 fn local_rects(nodes: &[Node], rects: &mut [Rect]) {
     for (i, n) in nodes.iter().enumerate() {
-        if n.rotation != 0. && n.in_flow && n.parent.is_some_and(|p| nodes[p].layout.is_some()) {
+        if n.transformed() && n.in_flow && n.parent.is_some_and(|p| nodes[p].layout.is_some()) {
             let bounds = rotation_bounds(n);
             let [w, h] = local_size(n);
             rects[i] = Rect::new(rects[i].x - bounds.x, rects[i].y - bounds.y, w, h);
@@ -1101,6 +1111,15 @@ impl Node {
     pub fn rotation(mut self, degrees: f32) -> Self {
         self.rotation = degrees;
         self
+    }
+    /// Figma's Flip vertical, applied before `rotation`; same requirements.
+    pub fn flip_vertical(mut self) -> Self {
+        self.flip_vertical = true;
+        self
+    }
+    /// Rotated or flipped: placed in flow by its transformed envelope.
+    fn transformed(&self) -> bool {
+        self.rotation != 0. || self.flip_vertical
     }
     /// Grid with explicit columns and rows. Children specify their grid cell.
     pub fn grid(columns: Vec<GridTrack>, rows: Vec<GridTrack>) -> Self {
@@ -2340,6 +2359,36 @@ mod grid_rotation_tests {
         assert!((p[0] - 12.).abs() < 0.0001 && (p[1] - 58.).abs() < 0.0001);
         let measured = tree.solve_measured([None, None], |_, _| Ok(None)).unwrap();
         assert_eq!(solved, measured);
+    }
+    // A vertically flipped 10x10 ellipse in a row, as in macOS window
+    // controls drawn in Figma: its origin is the bottom-left of its envelope.
+    #[test]
+    fn flipped_nodes_place_their_envelope_and_mirror_descendants() {
+        let mut tree = Tree::new(Node::row().size([40., 20.]).padding(5.).gap(4.));
+        let flipped = tree.add(tree.root(), Node::fixed([10., 10.]).flip_vertical());
+        let sibling = tree.add(tree.root(), Node::fixed([10., 10.]));
+        let solved = tree.solve_natural().unwrap();
+        assert_eq!(solved[flipped], Rect::new(5., 15., 10., 10.));
+        assert_eq!(solved[sibling].x, 19.);
+        let t = solved.transform(flipped);
+        assert_eq!(t.point([0., 0.]), [5., 15.]);
+        assert_eq!(t.point([0., 10.]), [5., 5.]);
+        let mut rotated = Tree::new(Node::row().width(Sizing::Hug).height(Sizing::Hug));
+        let child = rotated.add(
+            rotated.root(),
+            Node::fixed([10., 20.]).rotation(90.).flip_vertical(),
+        );
+        let solved = rotated.solve_natural().unwrap();
+        assert_eq!(solved.size(), [20., 10.]);
+        let t = solved.transform(child);
+        // Figma's matrix for rotation 90 after a vertical flip: [[0,-1],[-1,0]].
+        let [a, b] = [t.point([1., 0.]), t.point([0., 1.])];
+        let o = t.point([0., 0.]);
+        assert!((a[0] - o[0]).abs() < 1e-4 && (a[1] - o[1] + 1.).abs() < 1e-4);
+        assert!((b[0] - o[0] + 1.).abs() < 1e-4 && (b[1] - o[1]).abs() < 1e-4);
+        let mut fill = Tree::new(Node::row().size([40., 20.]));
+        fill.add(fill.root(), Node::fill().flip_vertical());
+        assert!(fill.solve_natural().is_err());
     }
     #[test]
     fn invalid_grid_and_rotation_semantics_fail_closed() {

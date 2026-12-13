@@ -205,7 +205,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     let scope=null, deferredBorder=null;
     const outerTarget=target;
     try {
-      const types = ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'GROUP', 'RECTANGLE', 'ELLIPSE', 'LINE', 'TEXT', 'VECTOR', 'POLYGON', 'STAR', 'BOOLEAN_OPERATION'];
+      const types = ['FRAME', 'SLOT', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'GROUP', 'RECTANGLE', 'ELLIPSE', 'LINE', 'TEXT', 'VECTOR', 'POLYGON', 'STAR', 'BOOLEAN_OPERATION'];
       const boolean = n.type === 'BOOLEAN_OPERATION';
       if (boolean && !['UNION','SUBTRACT','INTERSECT','EXCLUDE'].includes(n.booleanOperation)) reject('Unsupported boolean operation.');
       if (!types.includes(n.type)) reject(`Unsupported node type: ${n.type}.`);
@@ -338,7 +338,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if(scope && allEffects.some(e=>e.type==='BACKGROUND_BLUR')) {
         if(['GROUP','TEXT','LINE'].includes(n.type))reject('Background blur requires an explicit filled shape or frame boundary.');
         scope.hasBackground=fills.some(p=>(p.opacity??1)>0);
-        scope.boundary=(!smoothed && ['RECTANGLE','FRAME','COMPONENT','INSTANCE','COMPONENT_SET'].includes(n.type))
+        scope.boundary=(!smoothed && ['RECTANGLE','FRAME','SLOT','COMPONENT','INSTANCE','COMPONENT_SET'].includes(n.type))
           ? `Clip::rounded_rect(${rect(box)}, ${array(radii)})`
           : `Clip::paths(${vectorCode(n)})`;
       }
@@ -533,7 +533,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         if (strokeNote) lines.push(`    // ${comment(strokeNote)} (resolved Figma outlines).`);
         if (smoothed) lines.push(`    // Corner smoothing: ${number(smoothing)} (resolved Figma contours).`);
 
-        if(responsive && n.children?.length && strokes.length && n.strokeAlign==='INSIDE' && ['FRAME','COMPONENT','COMPONENT_SET','INSTANCE'].includes(n.type)) {
+        if(responsive && n.children?.length && strokes.length && n.strokeAlign==='INSIDE' && ['FRAME','SLOT','COMPONENT','COMPONENT_SET','INSTANCE'].includes(n.type)) {
           const name=`frame_${layoutNodes.get(n)}`, border=`border_${layoutNodes.get(n)}`;
           lines.push(`    // ${comment(path)} [${comment(n.id)}]`, `    let mut ${name} = ${expression};`,
             `    let mut ${border} = ${name}.clone();`,
@@ -610,8 +610,11 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if(n.layoutPositioning && !['AUTO','ABSOLUTE'].includes(n.layoutPositioning))throw Error('Unknown layout positioning.');
       const t=n.relativeTransform;inverse(t);
       const rotated=Math.abs(t[0][0]-1)>1e-6||Math.abs(t[0][1])>1e-6||Math.abs(t[1][0])>1e-6||Math.abs(t[1][1]-1)>1e-6;
-      if(Math.abs(t[0][0]-t[1][1])>1e-6||Math.abs(t[0][1]+t[1][0])>1e-6||Math.abs(t[0][0]**2+t[1][0]**2-1)>1e-6)throw Error('Responsive scaled or skewed nodes are unsupported.');
-      const rotation=Math.atan2(t[0][1],t[0][0])*180/Math.PI;
+      // Orthonormal only: a rotation, optionally after Figma's flip. A flipped
+      // matrix is rotation · diag(1,-1), so its second column is negated.
+      const flipped=t[0][0]*t[1][1]-t[0][1]*t[1][0]<0, sign=flipped?-1:1;
+      if(Math.abs(t[0][0]-sign*t[1][1])>1e-6||Math.abs(t[0][1]+sign*t[1][0])>1e-6||Math.abs(t[0][0]**2+t[1][0]**2-1)>1e-6)throw Error('Responsive scaled or skewed nodes are unsupported.');
+      const rotation=Math.atan2(sign*t[0][1]+0,t[0][0])*180/Math.PI; // +0: no -180 from -0
       const inFlow=parent!==null&&['HORIZONTAL','VERTICAL','GRID'].includes(parent.layoutMode)&&n.layoutPositioning!=='ABSOLUTE';
       baselineScope ||= inFlow && parent.counterAxisAlignItems==='BASELINE';
       const sizing=[n.layoutSizingHorizontal??'FIXED',n.layoutSizingVertical??'FIXED'];
@@ -623,7 +626,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if(n.type==='GROUP')throw Error('Responsive groups require group-bound recomputation and are unsupported.');
       const constraints=[n.constraints?.horizontal??'MIN',n.constraints?.vertical??'MIN'];
       const constrained=parent!==null&&!inFlow;
-      if(rotated&&(sizing.some(v=>v!=='FIXED')||baselineScope||constrained&&constraints.some(c=>c!=='MIN')))throw Error('Rotated responsive nodes require fixed sizing, min constraints and no baseline alignment.');
+      if(rotated&&(sizing.some(v=>v!=='FIXED')||baselineScope||constrained&&constraints.some(c=>c!=='MIN')))throw Error('Rotated or flipped responsive nodes require fixed sizing, min constraints and no baseline alignment.');
       if(constrained && constraints.some(c=>!['MIN','CENTER','MAX','STRETCH','SCALE'].includes(c)))throw Error('Unknown responsive constraint.');
       if(constrained)constraints.forEach((c,a)=>{
         if(['STRETCH','SCALE'].includes(c)&&sizing[a]!=='FIXED')throw Error('Stretch/scale constraints require fixed sizing on that axis.');
@@ -656,7 +659,8 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         const gaps=[n.gridColumnGap,n.gridRowGap];gaps.forEach(v=>{number(v);if(v<0)throw Error('Negative grid gaps are unsupported.');});
         expr=`Node::grid(${trackCode(n.gridColumnSizes,n.gridColumnCount,0)}, ${trackCode(n.gridRowSizes,n.gridRowCount,1)}).size(${array([n.width,n.height])}).grid_gaps(${gaps.map(number).join(', ')})`;
       }
-      if(rotated)expr+=`.rotation(${number(rotation)})`;
+      if(rotated&&Math.abs(rotation)>1e-9)expr+=`.rotation(${number(rotation)})`;
+      if(flipped)expr+='.flip_vertical()';
       if(inFlow&&parent.layoutMode==='GRID') {
         const anchors=[n.gridColumnAnchorIndex,n.gridRowAnchorIndex],spans=[n.gridColumnSpan,n.gridRowSpan];
         const tracks=[parent.gridColumnSizes,parent.gridRowSizes];

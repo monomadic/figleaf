@@ -1105,3 +1105,52 @@ test('invalid grid tracks, cells and dynamic rotation produce no partial code',(
     const result=exportHierarchy([root]);assert.equal(result.code,null);assert.ok(result.errors.length);
   }
 });
+
+test('flipped ellipses in live window controls export and land where Figma draws them',async()=>{
+  // Snapshot of Abner v2's HeaderBar window controls (2026-12-13): each
+  // ellipse is flipped vertically, relativeTransform [[1,0,x],[0,-1,21]].
+  const snapshot=JSON.parse(fs.readFileSync(path.join(__dirname,'live-window-controls-snapshot.json'),'utf8'));
+  const r=await require('./cli').exportSnapshot(snapshot);
+  assert.deepEqual(r.errors,[]);
+  assert.equal((r.code.match(/\.flip_vertical\(\)/g)||[]).length,3);
+  assert.doesNotMatch(r.code,/\.rotation\(/);
+  // Figma's absolute render bounds of the three ellipses, root-relative.
+  const checks=[8,26,44].map((x,i)=>`let b=boxes[${i+1}];assert_eq!(Transform::new([[1.0,0.0,b.x],[0.0,-1.0,b.y]]).bounds(Rect::new(0.0,0.0,b.w,b.h)),Rect::new(${x}.0,11.0,10.0,10.0));`).join('');
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'figleaf-flip-'));
+  try {
+    execFileSync('rustc',['--edition=2024','--crate-name=figleaf','--crate-type=rlib',path.resolve(__dirname,'../src/lib.rs'),'-o',path.join(tmp,'libfigleaf.rlib')]);
+    fs.writeFileSync(path.join(tmp,'main.rs'),r.code+'\nfn main(){let boxes=selection_layout(None).unwrap();'+checks+'let mut c=Canvas::new();draw_selection(&mut c,None).unwrap();assert_eq!(c.items().len(),4);}');
+    execFileSync('rustc',['--edition=2024',path.join(tmp,'main.rs'),'--extern',`figleaf=${path.join(tmp,'libfigleaf.rlib')}`,'-o',path.join(tmp,'main')]);execFileSync(path.join(tmp,'main'));
+  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+});
+
+test('responsive flips keep rotation and still reject scale and skew',()=>{
+  const row=child=>node({type:'FRAME',name:'Row',fills:[],layoutMode:'HORIZONTAL',layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED',itemSpacing:0,paddingTop:0,paddingRight:0,paddingBottom:0,paddingLeft:0,primaryAxisAlignItems:'MIN',counterAxisAlignItems:'MIN',children:[child]});
+  const dot=t=>node({type:'ELLIPSE',name:'Dot',width:10,height:10,relativeTransform:t,layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED'});
+  // Flip horizontal is a vertical flip after a 180 degree rotation.
+  const h=exportHierarchy([row(dot([[-1,0,10],[0,1,0]]))]);
+  assert.deepEqual(h.errors,[]);
+  assert.match(h.code,/\.rotation\(180\.0\)\.flip_vertical\(\)/);
+  const r=exportHierarchy([row(dot([[0,-1,0],[-1,0,10]]))]);
+  assert.deepEqual(r.errors,[]);
+  assert.match(r.code,/\.rotation\(90\.0\)\.flip_vertical\(\)/);
+  for(const t of [[[2,0,0],[0,1,0]],[[1,0.5,0],[0,1,0]],[[1,0,0],[0,-2,0]]]) {
+    const bad=exportHierarchy([row(dot(t))]);
+    assert.equal(bad.code,null);
+    assert.ok(bad.errors.some(e=>e.message==='Responsive scaled or skewed nodes are unsupported.'));
+  }
+});
+
+test('component slots export like frames, in auto layout',()=>{
+  const slot=node({type:'SLOT',name:'Slot 4',fills:[],width:20,height:20,clipsContent:false,layoutMode:'HORIZONTAL',layoutSizingHorizontal:'HUG',layoutSizingVertical:'FIXED',itemSpacing:0,paddingTop:2,paddingRight:2,paddingBottom:2,paddingLeft:2,primaryAxisAlignItems:'MIN',counterAxisAlignItems:'CENTER',relativeTransform:[[1,0,4],[0,1,4]],children:[node({name:'Glyph',width:16,height:16,relativeTransform:[[1,0,2],[0,1,2]],layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED'})]});
+  const root=node({type:'INSTANCE',name:'HeaderBar Button',fills:[],width:28,height:28,layoutMode:'HORIZONTAL',layoutSizingHorizontal:'HUG',layoutSizingVertical:'FIXED',itemSpacing:0,paddingTop:4,paddingRight:4,paddingBottom:4,paddingLeft:4,primaryAxisAlignItems:'MIN',counterAxisAlignItems:'CENTER',children:[slot]});
+  const r=exportHierarchy([root]);
+  assert.deepEqual(r.errors,[]);
+  assert.ok(r.code.includes('HeaderBar Button / Slot 4 / Glyph'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'figleaf-slot-'));
+  try {
+    execFileSync('rustc',['--edition=2024','--crate-name=figleaf','--crate-type=rlib',path.resolve(__dirname,'../src/lib.rs'),'-o',path.join(tmp,'libfigleaf.rlib')]);
+    fs.writeFileSync(path.join(tmp,'main.rs'),r.code+'\nfn main(){let b=selection_layout(None).unwrap();assert_eq!(b[0],Rect::new(0.0,0.0,28.0,28.0));assert_eq!(b[1],Rect::new(4.0,4.0,20.0,20.0));assert_eq!(b[2],Rect::new(6.0,6.0,16.0,16.0));}');
+    execFileSync('rustc',['--edition=2024',path.join(tmp,'main.rs'),'--extern',`figleaf=${path.join(tmp,'libfigleaf.rlib')}`,'-o',path.join(tmp,'main')]);execFileSync(path.join(tmp,'main'));
+  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+});
