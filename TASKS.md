@@ -20,6 +20,12 @@ Placing an exported piece (2026-11-20): `Canvas::append_at(piece, offset)`
 moves a whole canvas, clips, effects and masks included; checked pixel for
 pixel against writing the same piece at the offset by hand, not against Figma.
 
+Slots and flips (2026-12-13): component `SLOT` nodes export as frames, and
+flipped layers in auto layout export `Node::flip_vertical()`; found on Abner
+v2's HeaderBar (flipped window-control ellipses, icon slots). The window
+controls' snapshot lands where Figma draws them (bounds, not pixels); the
+whole HeaderBar has not been exported end to end yet.
+
 Text without scopes (2026-11-28): Latin text beyond ASCII and automatic line
 heights draw from cached masks, and laid-out text with no effect of its own
 is drawn as shapes among the host's items instead of through an offscreen

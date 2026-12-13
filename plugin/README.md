@@ -34,6 +34,7 @@ An agent can consume the displayed code just as a person can; this plugin does
 not install an agent connection or write to a consumer's project.
 
 Supported: affine-transformed rectangles, frames/components/instances/groups,
+component slots (`SLOT`, exported as frames),
 full ellipses, filled vector paths, stroked straight lines, solid and linear/radial/angular/diamond gradient fills
 (up to 64 stops), solid uniform/individual borders, and shape shadows.
 Nested transforms compose; the root translation is omitted but its linear matrix is retained.
@@ -518,6 +519,8 @@ same solver. AUTO cell alignment maps to start. The current cell placement is
 preserved for manual and auto-populated grids; the host owns changes to children.
 
 Fixed-size rotations export `.rotation(degrees)` and composed drawing transforms.
+Flipped layers (a mirrored `relativeTransform`) add `.flip_vertical()`; a
+horizontal flip is a vertical one rotated 180°. Scale and skew still hard-error.
 Flow spacing uses the rotated envelope; descendants lay out in the local box.
 Rotated hug/fill sizes, non-min constraints and baseline coupling hard-error.
 Spans can cross fixed/fractional tracks or fixed/hug tracks; a span mixing hug

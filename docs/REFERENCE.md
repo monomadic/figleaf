@@ -1074,7 +1074,10 @@ children inside a rotated frame still solve in its local dimensions. Absolute
 positions name the local origin. `Solved[id]` gives the root-relative local origin
 and local dimensions; `Solved::transform(id)` also includes ancestor rotations.
 Apply that transform to a shape at `(0, 0)` rather than treating its rectangle
-as an axis-aligned world box. Scaled/skewed responsive nodes remain unsupported.
+as an axis-aligned world box. `flip_vertical()` is Figma's Flip vertical,
+applied before the rotation (Flip horizontal exports as `rotation(180.)` plus a
+vertical flip); it follows the rotation rules. Scaled/skewed responsive nodes
+remain unsupported.
 
 `cargo run --example responsive_grid --all-features --locked` renders a shared
 plugin export at [280×180](responsive-grid-280-compare.png),
