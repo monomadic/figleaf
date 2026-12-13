@@ -1092,7 +1092,8 @@ fn ellipsize(
         Some((_, runs, metrics)) => (runs, metrics),
         // Nothing fits: show the shortest candidate, as before.
         None => {
-            let runs = candidate(ends[0]).ok_or(Error("ellipsis exceeds the styled text resource limits"))?;
+            let runs = candidate(ends[0])
+                .ok_or(Error("ellipsis exceeds the styled text resource limits"))?;
             let metrics = measure(backend, &runs)?;
             (runs, metrics)
         }
