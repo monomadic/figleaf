@@ -55,7 +55,7 @@ pub fn supported_char(c: char) -> bool {
         && p & 0xffff < 0xfffe
 }
 
-#[cfg(any(feature = "text-coretext", feature = "wgpu"))]
+#[cfg(feature = "text-coretext")]
 pub(crate) fn is_rtl_char(c: char) -> bool {
     matches!(c as u32,0x0590..=0x08ff|0xfb1d..=0xfdff|0xfe70..=0xfefc|0x10800..=0x10fff|0x1e800..=0x1eeff)
 }
