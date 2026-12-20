@@ -11,7 +11,9 @@ children keep constraints against the containing frame and the group's bounds
 are their union; a group in auto layout moves as one fixed item. Found on a
 filter toolbar's Toggle sidebar. Static exports also stopped offsetting
 group children twice: Figma gives their transforms relative to the container
-frame, not the group. Tests are synthetic, from Figma's documented rules.
+frame, not the group. Tests are synthetic, from Figma's documented rules. Rotated
+and flipped groups followed the same day: their box is measured in their own
+orientation.
 
 Scaled icons in fixed frames (2026-11-20): a stretch/scale constraint only
 counts as resizing when the parent can resize, so component icons (a vector set

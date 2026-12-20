@@ -599,11 +599,12 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
   }
   // `parentResizes`: whether the parent's solved size can differ from its
   // authored one. A stretch/scale constraint only resizes a child when it can.
-  // `attach`: the tree node a child is added to and the origin its absolute
-  // offset is measured from. Groups are not containers in Figma: their
-  // children attach to the group's container frame, or to the group itself
-  // when the group sits in auto-layout flow and moves as one fixed item.
-  function layoutNode(n, parent, path, depth=0, baselineScope=false, parentResizes=true, attach=parent&&{node:parent,origin:[0,0]}) {
+  // `attach`: the tree node a child is added to and `inverse`, which takes a
+  // relative transform into that node's local space. Groups are not
+  // containers in Figma: their children attach to the group's container
+  // frame, or to the group itself when the group sits in auto-layout flow and
+  // moves as one fixed item.
+  function layoutNode(n, parent, path, depth=0, baselineScope=false, parentResizes=true, attach=parent&&{node:parent,inverse:identity}) {
     if(n.visible===false)return;
     try {
       if(depth>128 || layoutNodes.size>=5000)throw Error('Responsive layout exceeds hierarchy limits.');
@@ -613,7 +614,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if(n.layoutWrap && !['NO_WRAP','WRAP'].includes(n.layoutWrap))throw Error('Unknown responsive wrapping mode.');
       if(n.layoutWrap==='WRAP' && (!stack||grid))throw Error('Responsive wrapping requires auto layout.');
       if(n.layoutPositioning && !['AUTO','ABSOLUTE'].includes(n.layoutPositioning))throw Error('Unknown layout positioning.');
-      const t=n.relativeTransform;inverse(t);
+      inverse(n.relativeTransform);const t=attach?compose(attach.inverse,n.relativeTransform):n.relativeTransform;
       const rotated=Math.abs(t[0][0]-1)>1e-6||Math.abs(t[0][1])>1e-6||Math.abs(t[1][0])>1e-6||Math.abs(t[1][1]-1)>1e-6;
       // Orthonormal only: a rotation, optionally after Figma's flip. A flipped
       // matrix is rotation · diag(1,-1), so its second column is negated.
@@ -630,7 +631,6 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if(parent!==null&&sizing.includes('FILL')&&!inFlow)throw Error('Responsive fill sizing requires an in-flow auto-layout child.');
       if(n.type==='GROUP') {
         if(parent===null)throw Error('Select the frame containing this group; a resized group scales its children.');
-        if(rotated)throw Error('Rotated or flipped responsive groups are unsupported.');
         if(sizing.some(v=>v!=='FIXED')||baselineScope)throw Error('Responsive groups require fixed sizing and no baseline alignment.');
         if(!inFlow) {
           // Children keep their constraints against the container frame; the
@@ -639,7 +639,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
           for(const child of n.children||[])layoutNode(child,n,path+' / '+child.name,depth+1,baselineScope,parentResizes,attach);
           const children=(n.children||[]).filter(c=>layoutNodes.has(c)).map(c=>layoutNodes.get(c));
           if(!children.length)throw Error('Responsive groups need a visible child.');
-          groupBounds.set(i,children);
+          groupBounds.set(i,{children,attach:layoutNodes.get(attach.node),frame:[[t[0][0],t[0][1],0],[t[1][0],t[1][1],0]]});
           return;
         }
       }
@@ -694,7 +694,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       expr+=`.width(Sizing::${{FIXED:'Fixed',HUG:'Hug',FILL:'Fill'}[sizing[0]]}).height(Sizing::${{FIXED:'Fixed',HUG:'Hug',FILL:'Fill'}[sizing[1]]})`;
       expr+=`.min(${array(min)}).max([${max.map(v=>v===Infinity?'f32::INFINITY':number(v)).join(', ')}])`;
       if(baselineText.has(n))expr+='.measure_baseline()';
-      if(parent&&!inFlow)expr+=`.absolute(${array([t[0][2]-attach.origin[0],t[1][2]-attach.origin[1]])})`;
+      if(parent&&!inFlow)expr+=`.absolute(${array([t[0][2],t[1][2]])})`;
       if(constrained&&constraints.some(c=>c!=='MIN'))expr+=`.constraints(${constraints.map(c=>'figleaf::layout::Constraint::'+({MIN:'Min',CENTER:'Center',MAX:'Max',STRETCH:'Stretch',SCALE:'Scale'}[c])).join(', ')})`;
       if(stack){
         if(n.strokesIncludedInLayout && (n.strokes||[]).some(p=>p.visible!==false)) {
@@ -722,7 +722,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       layoutLines.push(`    // ${comment(path)} [${comment(n.id)}]`);
       if(parent===null)layoutLines.push(`    let mut tree = Tree::new(${expr});`, '    let node_0 = tree.root();');
       else layoutLines.push(`    let node_${i} = tree.add(node_${layoutNodes.get(attach.node)}, ${expr});`);
-      if(n.type!=='BOOLEAN_OPERATION')for(const child of n.children||[])layoutNode(child,n,path+' / '+child.name,depth+1,baselineScope,n.type==='GROUP'?false:resizes,n.type==='GROUP'?{node:n,origin:[t[0][2],t[1][2]],fixed:true}:{node:n,origin:[0,0]});
+      if(n.type!=='BOOLEAN_OPERATION')for(const child of n.children||[])layoutNode(child,n,path+' / '+child.name,depth+1,baselineScope,n.type==='GROUP'?false:resizes,n.type==='GROUP'?{node:n,inverse:inverse(t),fixed:true}:{node:n,inverse:identity});
     } catch(e){fail(n,path,e.message);}
   }
   try {responsive=!!hasLayout(selection[0]);if(responsive)layoutNode(selection[0],null,selection[0].name);}catch(e){fail(selection[0],selection[0].name,e.message);}
@@ -757,7 +757,10 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         '        Ok(None)', '    })?;',
       ] : ['    let solved = match size { Some(size) => tree.solve(size)?, None => tree.solve_natural()? };']),
       // Inner groups have higher indices, so define them first.
-      ...[...groupBounds].reverse().map(([i,children])=>`    let group_${i} = ${children.map(j=>groupBounds.has(j)?`group_${j}`:`solved.bounds(node_${j})`).reduce((a,b)=>`${a}.union(${b})`)};`),
+      ...[...groupBounds].reverse().flatMap(([i,g])=>[
+        `    let group_${i}_frame = solved.transform(node_${g.attach})${g.frame[0][0]===1&&g.frame[0][1]===0&&g.frame[1][0]===0&&g.frame[1][1]===1?'':`.compose(Transform::new([${g.frame.map(array).join(', ')}]))`};`,
+        `    let group_${i} = figleaf::layout::group_bounds(group_${i}_frame, &[${g.children.map(j=>groupBounds.has(j)?`(group_${j}_frame, group_${j})`:`(solved.transform(node_${j}), solved[node_${j}])`).join(', ')}])?;`,
+      ]),
       `    Ok([${[...layoutNodes.values()].map(i=>groupBounds.has(i)?`group_${i}`:`solved[node_${i}]`).join(', ')}])`, '}',
     ] : []),
     '', `pub fn draw_selection(canvas: &mut Canvas${responsive?`, size: ${measuredText.size?'[Option<f32>; 2]':'Option<[f32; 2]>'}`:''}${fonts.length ? `, fonts: [usize; ${fonts.length}]` : ''}${measuredText.size?', backend: &mut dyn figleaf::text::Backend':''})${responsive?' -> Result<(), figleaf::Error>':''} {`,

@@ -865,9 +865,10 @@ also drive paints and clips. Fixed-height text can wrap inside a solved width;
 text-based hug/automatic-height measurement, grids and fixed-size rotations are supported below.
 Groups follow Figma's rules: their children keep their constraints against the
 containing frame and the group's bounds are the union of where they land
-(`Solved::bounds`, `Rect::union`). A group inside auto layout moves as one
-fixed item, so its layers must keep their size. Rotated groups, fill/hug groups
-and a group selected as the root hard-error.
+(`layout::group_bounds`), measured in the group's own orientation when it is
+rotated or flipped. A group inside auto layout moves as one fixed item, its
+layers rotating with it, so they must keep their size. Fill/hug groups and a
+group selected as the root hard-error.
 Vertical baseline alignment, negative gaps, scaled/skewed nodes,
 patterns sourced inside the selection and resizing of
 resolved path/stroke geometry give hard
