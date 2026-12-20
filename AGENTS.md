@@ -16,12 +16,20 @@ values. README.md has the steps under "Using figleaf in an app".
 - No file format, no scene or widget runtime, no input handling. The host owns
   state, events and its render pass. If a change needs one of those, stop and
   ask.
-- When putting a design into a host: use the exporter's output where it
-  accepts the selection, and write calls by hand for small controls or for a
-  piece it refuses. An agent cannot click the plugin in Figma Desktop; run the
-  same exporter through `node plugin/cli.js` on a snapshot taken with Figma's
-  MCP `use_figma` tool (plugin/README.md, "Exporting without the plugin"),
-  or ask the owner to run the plugin and paste the result.
+- When putting a design into a host (switchblade, abner, …), generate the
+  Rust with the exporter; do not hand-write `Shape` calls from Figma values
+  read through `get_design_context`, `get_metadata` or screenshots. An agent
+  cannot click the plugin in Figma Desktop, so use the CLI
+  (plugin/README.md, "Exporting without the plugin"):
+  `node plugin/cli.js request <node-id>` prints a read-only snapshot script;
+  send it unchanged as the `code` of one `use_figma` call and save each part
+  exactly as returned (`request <node-id> 1`, `2`… while `parts` > 1); then
+  `node plugin/cli.js join <id>.part*.json > <id>.json` and
+  `node plugin/cli.js export <id>.json > <module>.rs`. Hand-write only what the
+  exporter refuses (image fills, or the layers it names on failure), or ask
+  the owner to run the plugin and paste the result. If the exporter refuses
+  something it should handle, fix the exporter here rather than working
+  around it in the host.
 - `plugin/snapshot.js` (runs inside Figma) and `plugin/cli.js` share the
   plugin's exporter: never fork its logic into them. When the exporter starts
   reading a new node property, add it to `FIGLEAF_SNAPSHOT_PROPS`;
