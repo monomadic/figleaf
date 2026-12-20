@@ -3,7 +3,7 @@
  *
  *   node plugin/cli.js request <node-id> [part]   code for one Figma API call
  *   node plugin/cli.js join <part.json>... > snapshot.json
- *   node plugin/cli.js export <snapshot.json> > component.rs
+ *   node plugin/cli.js export [--host-fonts] <snapshot.json> > component.rs
  *
  * `request` prints plugin/snapshot.js plus the one line that runs it; an
  * agent sends that through Figma's MCP `use_figma` tool and saves each
@@ -45,18 +45,32 @@ function hydrate(n) {
   return out;
 }
 
+// Figma marks text whose font is not installed where the snapshot ran. The
+// MCP server's Figma usually has none of the host's fonts (SF Pro on a Mac),
+// and the exported Rust never uses Figma's glyphs: the host measures and draws
+// with the font it supplies. `hostFonts` drops that mark, so such text exports
+// as it would from the plugin on the designer's machine.
+function forgetMissingFonts(n) {
+  if (n === null || typeof n !== 'object') return n;
+  if (Array.isArray(n)) return n.map(forgetMissingFonts);
+  const out = {};
+  for (const [k, v] of Object.entries(n)) if (k !== 'hasMissingFont') out[k] = forgetMissingFonts(v);
+  return out;
+}
+
 // Rust for a snapshot object: `{code, errors}`, as the plugin reports it. A
 // bare node (the older `*-reference.json` fixtures) is accepted as a
 // snapshot with no variables or pattern sources.
-async function exportSnapshot(snapshot) {
+async function exportSnapshot(snapshot, { hostFonts = false } = {}) {
   const envelope = snapshot && snapshot.figleafSnapshot !== undefined
     ? snapshot
     : { figleafSnapshot: 1, colorProfile: 'SRGB', root: snapshot, variables: {}, sources: {} };
   if (envelope.figleafSnapshot !== 1) {
     return { code: null, errors: [{ path: 'Snapshot', message: `Unsupported snapshot version ${envelope.figleafSnapshot}; this CLI reads version 1.` }] };
   }
-  const root = hydrate(envelope.root);
-  const sources = new Map(Object.entries(envelope.sources || {}).map(([id, n]) => [id, n && hydrate(n)]));
+  const own = hostFonts ? forgetMissingFonts : n => n;
+  const root = hydrate(own(envelope.root));
+  const sources = new Map(Object.entries(envelope.sources || {}).map(([id, n]) => [id, n && hydrate(own(n))]));
   const recorded = envelope.variables || {};
   const variables = {
     async getVariableByIdAsync(id) {
@@ -113,7 +127,10 @@ function requestCode(nodeId, part = 0) {
 const usage = `usage:
   node plugin/cli.js request <node-id> [part]      print the code for one use_figma call
   node plugin/cli.js join <part.json>...           join saved parts into one snapshot (stdout)
-  node plugin/cli.js export <snapshot.json>        print the Rust for a snapshot (stdout)`;
+  node plugin/cli.js export [--host-fonts] <snapshot.json>
+                                                   print the Rust for a snapshot (stdout);
+                                                   --host-fonts exports text whose font
+                                                   Figma lacked where the snapshot ran`;
 
 async function main(argv) {
   const [command, ...args] = argv;
@@ -126,8 +143,10 @@ async function main(argv) {
     process.stdout.write(JSON.stringify(JSON.parse(text), null, 1) + '\n');
     return 0;
   }
+  const hostFonts = command === 'export' && args[0] === '--host-fonts';
+  if (hostFonts) args.shift();
   if (command === 'export' && args.length === 1) {
-    const result = await exportSnapshot(JSON.parse(fs.readFileSync(args[0], 'utf8')));
+    const result = await exportSnapshot(JSON.parse(fs.readFileSync(args[0], 'utf8')), { hostFonts });
     if (result.code) { process.stdout.write(result.code); return 0; }
     for (const e of result.errors) process.stderr.write(`${e.path}${e.nodeId ? ` [${e.nodeId}]` : ''}: ${e.message}\n`);
     return 1;

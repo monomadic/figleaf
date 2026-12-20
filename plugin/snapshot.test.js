@@ -196,3 +196,20 @@ test('a scaled icon in a fixed-size frame exports from a real snapshot and compi
   assert.equal(refused.code, null);
   assert.ok(refused.errors.some(e => /Responsive resizing of resolved path\/stroke geometry/.test(e.message)));
 });
+
+test('--host-fonts exports text whose font Figma lacked where the snapshot ran', async () => {
+  // Figma's MCP session rarely has the designer's fonts (SF Pro); the Rust
+  // never uses Figma's glyphs, so the host's font is what counts.
+  const fixture = fixtures.find(f => /text-runs/.test(f));
+  const root = live(load(fixture));
+  const mark = n => { if (n.type === 'TEXT') n.hasMissingFont = true; (n.children || []).forEach(mark); };
+  mark(rootOf(root));
+  const snapshot = JSON.parse(figleafSnapshotText(await figleafSnapshotHierarchy(rootOf(root), noVariables)));
+  const refused = await exportSnapshot(snapshot);
+  assert.equal(refused.code, null);
+  assert.match(refused.errors[0].message, /missing font/);
+  const exported = await exportSnapshot(snapshot, { hostFonts: true });
+  assert.deepEqual(exported.errors, []);
+  const clean = await exportSnapshot(JSON.parse(figleafSnapshotText(await figleafSnapshotHierarchy(rootOf(live(load(fixture))), noVariables))));
+  assert.equal(exported.code, clean.code);
+});

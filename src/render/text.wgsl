@@ -36,15 +36,31 @@ struct Vertex {
     return v;
 }
 
-// On a target that stores linear light (an sRGB format; `view.size.z` is 1)
-// translucent black would darken less than it does in Figma, which blends
-// encoded values. Raising its transparency to the display gamma gives black
-// the darkening Figma shows. Other colours blend in linear light there.
-fn figma_alpha(color: vec3f, a: f32) -> f32 {
-    if (view.size.z > 0.5 && all(color == vec3f(0.0))) {
-        return 1.0 - pow(1.0 - a, 2.2);
+// Figma blends encoded sRGB values: a colour c at alpha a over a ground g
+// shows a*c + (1-a)*g. A target that stores linear light (an sRGB format;
+// `view.size.z` is 1) blends after decoding, so translucent colours come out
+// lighter or darker than Figma shows. The blend unit cannot read the ground,
+// so this picks the colour and alpha that give Figma's result exactly over
+// black and over white (per channel, then one alpha: their mean). Translucent
+// black stays exact over every ground; white and other colours are within a
+// few levels over dark and light grounds and nearest Figma between them,
+// instead of the much lighter linear-light mix.
+fn to_linear(c: vec3f) -> vec3f {
+    return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+}
+fn from_linear(c: vec3f) -> vec3f {
+    let l = clamp(c, vec3f(0.0), vec3f(1.0));
+    return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 0.055, l * 12.92, l <= vec3f(0.0031308));
+}
+fn figma_blend(color: vec3f, a: f32) -> vec4f {
+    if (view.size.z < 0.5 || a <= 0.0 || a >= 1.0) {
+        return vec4f(color, a);
     }
-    return a;
+    let encoded = from_linear(color) * a;
+    let over_black = to_linear(encoded);
+    let alphas = vec3f(1.0) - to_linear(encoded + vec3f(1.0 - a)) + over_black;
+    let alpha = (alphas.x + alphas.y + alphas.z) / 3.0;
+    return vec4f(min(over_black / max(alpha, 0.000001), vec3f(1.0)), alpha);
 }
 
 @fragment fn fs(v: Vertex) -> @location(0) vec4f {
@@ -56,5 +72,5 @@ fn figma_alpha(color: vec3f, a: f32) -> f32 {
     let a = mix(textureLoad(mask,base,0).r,textureLoad(mask,base+vec2i(1,0),0).r,t.x);
     let b = mix(textureLoad(mask,base+vec2i(0,1),0).r,textureLoad(mask,base+vec2i(1,1),0).r,t.x);
     let alpha = mix(a,b,t.y);
-    return vec4f(v.color.rgb, figma_alpha(v.color.rgb, v.color.a * alpha * clips_coverage(p,v.clip_range)));
+    return figma_blend(v.color.rgb, v.color.a * alpha * clips_coverage(p,v.clip_range));
 }
