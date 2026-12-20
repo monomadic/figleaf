@@ -13,7 +13,7 @@ const {
   FIGLEAF_SNAPSHOT_PROPS, FIGLEAF_SNAPSHOT_SEGMENT_FIELDS,
   figleafSnapshotHierarchy, figleafSnapshotText, figleafSnapshotSlice,
 } = require('./snapshot');
-const { exportSnapshot, joinParts, requestCode } = require('./cli');
+const { exportSnapshot, joinParts, requestCode, subtreeSnapshot } = require('./cli');
 
 const fixtures = fs.readdirSync(__dirname).filter(f => f.endsWith('-reference.json')).sort();
 const load = f => JSON.parse(fs.readFileSync(path.join(__dirname, f), 'utf8'));
@@ -195,4 +195,35 @@ test('a scaled icon in a fixed-size frame exports from a real snapshot and compi
   const refused = await exportSnapshot(resizing);
   assert.equal(refused.code, null);
   assert.ok(refused.errors.some(e => /Responsive resizing of resolved path\/stroke geometry/.test(e.message)));
+});
+
+test('--host-fonts exports text whose font Figma lacked where the snapshot ran', async () => {
+  // Figma's MCP session rarely has the designer's fonts (SF Pro); the Rust
+  // never uses Figma's glyphs, so the host's font is what counts.
+  const fixture = fixtures.find(f => /text-runs/.test(f));
+  const root = live(load(fixture));
+  const mark = n => { if (n.type === 'TEXT') n.hasMissingFont = true; (n.children || []).forEach(mark); };
+  mark(rootOf(root));
+  const snapshot = JSON.parse(figleafSnapshotText(await figleafSnapshotHierarchy(rootOf(root), noVariables)));
+  const refused = await exportSnapshot(snapshot);
+  assert.equal(refused.code, null);
+  assert.match(refused.errors[0].message, /missing font/);
+  const exported = await exportSnapshot(snapshot, { hostFonts: true });
+  assert.deepEqual(exported.errors, []);
+  const clean = await exportSnapshot(JSON.parse(figleafSnapshotText(await figleafSnapshotHierarchy(rootOf(live(load(fixture))), noVariables))));
+  assert.equal(exported.code, clean.code);
+});
+
+test('subtree cuts one node out of a snapshot as its own snapshot', async () => {
+  const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, 'tag-pill-applied-snapshot.json'), 'utf8'));
+  const child = snapshot.root.children.find(c => c.visible !== false && c.children);
+  const cut = subtreeSnapshot(snapshot, child.id);
+  assert.equal(cut.root.id, child.id);
+  assert.deepEqual(cut.root.relativeTransform, [[1, 0, 0], [0, 1, 0]]);
+  for (const v of Object.values(cut.variables)) for (const at of Object.keys(v.resolved)) assert.ok(JSON.stringify(cut.root).includes(`"id":"${at}"`));
+  const own = subtreeSnapshot(snapshot, snapshot.root.id, { own: true });
+  assert.deepEqual(own.root.children, []);
+  assert.equal(own.root.fills.length, snapshot.root.fills.length);
+  assert.ok((await exportSnapshot(own, { hostFonts: true })).code);
+  assert.throws(() => subtreeSnapshot(snapshot, '0:0'), /No node 0:0/);
 });

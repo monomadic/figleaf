@@ -213,15 +213,28 @@ fn sd(p: vec2f, r: vec4f, radii: vec4f, ry: vec4f, kind: f32) -> f32 {
     return max(q.x - rx, q.y - radius_y);
 }
 
-// On a target that stores linear light (an sRGB format; `view.size.z` is 1)
-// translucent black would darken less than it does in Figma, which blends
-// encoded values. Raising its transparency to the display gamma gives black
-// the darkening Figma shows. Other colours blend in linear light there.
-fn figma_alpha(color: vec3f, a: f32) -> f32 {
-    if (view.size.z > 0.5 && all(color == vec3f(0.0))) {
-        return 1.0 - pow(1.0 - a, 2.2);
+// Figma blends encoded sRGB values: a colour c at alpha a over a ground g
+// shows a*c + (1-a)*g. A target that stores linear light (an sRGB format;
+// `view.size.z` is 1) blends after decoding, so translucent colours come out
+// lighter or darker than Figma shows. The blend unit cannot read the ground,
+// so this picks the colour and alpha that give Figma's result exactly over
+// black and over white (per channel, then one alpha: their mean). Translucent
+// black stays exact over every ground; white and other colours are within a
+// few levels over dark and light grounds and nearest Figma between them,
+// instead of the much lighter linear-light mix.
+fn from_linear(c: vec3f) -> vec3f {
+    let l = clamp(c, vec3f(0.0), vec3f(1.0));
+    return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 0.055, l * 12.92, l <= vec3f(0.0031308));
+}
+fn figma_blend(color: vec3f, a: f32) -> vec4f {
+    if (view.size.z < 0.5 || a <= 0.0 || a >= 1.0) {
+        return vec4f(color, a);
     }
-    return a;
+    let encoded = from_linear(color) * a;
+    let over_black = to_linear(encoded);
+    let alphas = vec3f(1.0) - to_linear(encoded + vec3f(1.0 - a)) + over_black;
+    let alpha = (alphas.x + alphas.y + alphas.z) / 3.0;
+    return vec4f(min(over_black / max(alpha, 0.000001), vec3f(1.0)), alpha);
 }
 
 fn cover(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); }
@@ -347,5 +360,5 @@ fn ramp(v: Vertex, p: vec2f) -> vec4f {
         if (v.params.w>1.5) {r=image_color(v,p);} else {r=ramp(v,p);}
         color = vec4f(r.rgb, r.a * v.color.a);
     }
-    return vec4f(color.rgb, figma_alpha(color.rgb, color.a * alpha * clipped));
+    return figma_blend(color.rgb, color.a * alpha * clipped);
 }

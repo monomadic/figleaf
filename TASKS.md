@@ -6,6 +6,13 @@ changes priorities. Extend the library/renderer and plugin together where applic
 Completed implementation notes and comparisons are in the
 [progress archive](docs/progress-archive.md); dated claims there are historical.
 
+See-through colours on sRGB targets (2026-12-20): each translucent shape,
+text run and composite result is drawn with the colour and alpha that give
+Figma's encoded-sRGB blend over black and white, generalising the old
+black-only correction (white at 9% over black read 85, Figma shows 23). Between
+those grounds it is close, not exact. The CLI's `export --host-fonts` exports
+text Figma flagged as a missing font in the MCP session. Tests synthetic.
+
 Responsive groups (2026-12-20): groups export inside responsive layouts. Their
 children keep constraints against the containing frame and the group's bounds
 are their union; a group in auto layout moves as one fixed item. Found on a

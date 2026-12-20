@@ -3,7 +3,8 @@
  *
  *   node plugin/cli.js request <node-id> [part]   code for one Figma API call
  *   node plugin/cli.js join <part.json>... > snapshot.json
- *   node plugin/cli.js export <snapshot.json> > component.rs
+ *   node plugin/cli.js export [--host-fonts] <snapshot.json> > component.rs
+ *   node plugin/cli.js subtree [--own] <snapshot.json> <node-id> > part.json
  *
  * `request` prints plugin/snapshot.js plus the one line that runs it; an
  * agent sends that through Figma's MCP `use_figma` tool and saves each
@@ -45,18 +46,32 @@ function hydrate(n) {
   return out;
 }
 
+// Figma marks text whose font is not installed where the snapshot ran. The
+// MCP server's Figma usually has none of the host's fonts (SF Pro on a Mac),
+// and the exported Rust never uses Figma's glyphs: the host measures and draws
+// with the font it supplies. `hostFonts` drops that mark, so such text exports
+// as it would from the plugin on the designer's machine.
+function forgetMissingFonts(n) {
+  if (n === null || typeof n !== 'object') return n;
+  if (Array.isArray(n)) return n.map(forgetMissingFonts);
+  const out = {};
+  for (const [k, v] of Object.entries(n)) if (k !== 'hasMissingFont') out[k] = forgetMissingFonts(v);
+  return out;
+}
+
 // Rust for a snapshot object: `{code, errors}`, as the plugin reports it. A
 // bare node (the older `*-reference.json` fixtures) is accepted as a
 // snapshot with no variables or pattern sources.
-async function exportSnapshot(snapshot) {
+async function exportSnapshot(snapshot, { hostFonts = false } = {}) {
   const envelope = snapshot && snapshot.figleafSnapshot !== undefined
     ? snapshot
     : { figleafSnapshot: 1, colorProfile: 'SRGB', root: snapshot, variables: {}, sources: {} };
   if (envelope.figleafSnapshot !== 1) {
     return { code: null, errors: [{ path: 'Snapshot', message: `Unsupported snapshot version ${envelope.figleafSnapshot}; this CLI reads version 1.` }] };
   }
-  const root = hydrate(envelope.root);
-  const sources = new Map(Object.entries(envelope.sources || {}).map(([id, n]) => [id, n && hydrate(n)]));
+  const own = hostFonts ? forgetMissingFonts : n => n;
+  const root = hydrate(own(envelope.root));
+  const sources = new Map(Object.entries(envelope.sources || {}).map(([id, n]) => [id, n && hydrate(own(n))]));
   const recorded = envelope.variables || {};
   const variables = {
     async getVariableByIdAsync(id) {
@@ -82,6 +97,37 @@ async function exportSnapshot(snapshot) {
   };
   const decode = () => { throw Error('The CLI cannot decode images; export this hierarchy with the plugin.'); };
   return exportWithAssets([root], envelope.colorProfile || 'SRGB', api, decode);
+}
+
+// One node of a snapshot as a snapshot of its own: what `request <node-id>`
+// would have returned for it, cut from a snapshot already taken (and
+// hash-checked) instead of asking Figma again. `own` keeps the node's own
+// paints and effects and leaves its children out, for a host that draws them
+// separately. Variables keep only the values resolved at nodes still inside.
+function subtreeSnapshot(snapshot, nodeId, { own = false } = {}) {
+  if (!snapshot || snapshot.figleafSnapshot !== 1) throw Error('Not a version 1 snapshot.');
+  let found = null;
+  const walk = n => {
+    if (!n || typeof n !== 'object' || found) return;
+    if (n.id === nodeId) { found = n; return; }
+    (n.children || []).forEach(walk);
+  };
+  walk(snapshot.root);
+  if (!found) throw Error(`No node ${nodeId} in this snapshot.`);
+  const root = JSON.parse(JSON.stringify(found));
+  if (own && Array.isArray(root.children)) root.children = [];
+  root.relativeTransform = [[1, 0, 0], [0, 1, 0]];
+  root.x = 0; root.y = 0;
+  const ids = new Set();
+  const collect = n => { if (n && typeof n === 'object') { ids.add(n.id); (n.children || []).forEach(collect); } };
+  collect(root);
+  const variables = {};
+  for (const [id, v] of Object.entries(snapshot.variables || {})) {
+    if (!v) continue;
+    const resolved = Object.fromEntries(Object.entries(v.resolved || {}).filter(([at]) => ids.has(at)));
+    if (Object.keys(resolved).length) variables[id] = { ...v, resolved };
+  }
+  return { figleafSnapshot: 1, colorProfile: snapshot.colorProfile, root, variables, sources: snapshot.sources || {} };
 }
 
 // The snapshot text from its parts, or an error naming what is wrong.
@@ -113,7 +159,13 @@ function requestCode(nodeId, part = 0) {
 const usage = `usage:
   node plugin/cli.js request <node-id> [part]      print the code for one use_figma call
   node plugin/cli.js join <part.json>...           join saved parts into one snapshot (stdout)
-  node plugin/cli.js export <snapshot.json>        print the Rust for a snapshot (stdout)`;
+  node plugin/cli.js export [--host-fonts] <snapshot.json>
+                                                   print the Rust for a snapshot (stdout);
+                                                   --host-fonts exports text whose font
+                                                   Figma lacked where the snapshot ran
+  node plugin/cli.js subtree [--own] <snapshot.json> <node-id>
+                                                   one node of a snapshot as its own snapshot;
+                                                   --own leaves its children out`;
 
 async function main(argv) {
   const [command, ...args] = argv;
@@ -126,8 +178,19 @@ async function main(argv) {
     process.stdout.write(JSON.stringify(JSON.parse(text), null, 1) + '\n');
     return 0;
   }
+  if (command === 'subtree') {
+    const own = args[0] === '--own';
+    if (own) args.shift();
+    if (args.length === 2) {
+      const cut = subtreeSnapshot(JSON.parse(fs.readFileSync(args[0], 'utf8')), args[1], { own });
+      process.stdout.write(JSON.stringify(cut, null, 1) + '\n');
+      return 0;
+    }
+  }
+  const hostFonts = command === 'export' && args[0] === '--host-fonts';
+  if (hostFonts) args.shift();
   if (command === 'export' && args.length === 1) {
-    const result = await exportSnapshot(JSON.parse(fs.readFileSync(args[0], 'utf8')));
+    const result = await exportSnapshot(JSON.parse(fs.readFileSync(args[0], 'utf8')), { hostFonts });
     if (result.code) { process.stdout.write(result.code); return 0; }
     for (const e of result.errors) process.stderr.write(`${e.path}${e.nodeId ? ` [${e.nodeId}]` : ''}: ${e.message}\n`);
     return 1;
@@ -139,4 +202,4 @@ async function main(argv) {
 if (require.main === module) {
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => { process.stderr.write(`${e.message}\n`); process.exitCode = 1; });
 }
-module.exports = { exportSnapshot, joinParts, requestCode, hydrate };
+module.exports = { exportSnapshot, joinParts, requestCode, hydrate, subtreeSnapshot };

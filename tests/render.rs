@@ -273,24 +273,75 @@ fn reused_shapes_draw_exactly_what_fresh_ones_do() {
 }
 
 #[test]
-fn black_darkens_an_srgb_target_as_it_does_in_figma() {
-    // Black at 50% over white is 128 in Figma, which blends encoded values.
-    // Blended naively in linear light it would read back as 188.
+fn see_through_colours_blend_on_an_srgb_target_as_they_do_in_figma() {
+    // Figma blends encoded values: colour c at alpha a over ground g shows
+    // a*c + (1-a)*g. An `*Srgb` target blends after decoding, which made white
+    // at 9% over black read 85 instead of Figma's 23, and black at 50% over
+    // white 188 instead of 128. figleaf now picks the colour and alpha that
+    // give Figma's value over black and white grounds; between them it can
+    // only come near, since the blend unit cannot read the ground.
     let mut gpu = Gpu::new();
     gpu.format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    let figma = |c: f32, a: f32, g: f32| (a * c + (1. - a) * g) * 255.;
+    // Grounds: black, white and a dark grey, each with four colours over it.
+    let grounds = [0x000000, 0xFFFFFF, 0x202020];
+    let paints = [
+        (0xFFFFFF17, 1., 0.09),
+        (0x00000080, 0., 0.5),
+        (0xFFFFFF80, 1., 0.5),
+        (0x80808080, 128. / 255., 0.5),
+    ];
     let mut c = Canvas::new();
-    c.shape(Shape::rect(Rect::new(10., 10., 20., 20.)).fill(hexa(0x00000080)));
-    c.shape(Shape::rect(Rect::new(50., 10., 20., 20.)).fill(hexa(0xFF000080)));
+    for (row, ground) in grounds.iter().enumerate() {
+        let y = 4. + row as f32 * 18.;
+        c.shape(Shape::rect(Rect::new(0., y, 100., 16.)).fill(hex(*ground)));
+        for (col, (paint, _, _)) in paints.iter().enumerate() {
+            c.shape(Shape::rect(Rect::new(4. + col as f32 * 24., y, 20., 16.)).fill(hexa(*paint)));
+        }
+    }
     let i = gpu.render(&mut renderer, &c, [100, 60], 1., [1.; 4], &mut NoText);
-    let grey = i.pixel(20, 20)[0];
-    assert!(grey.abs_diff(128) <= 3, "{grey}");
+    for (row, ground) in grounds.iter().enumerate() {
+        let g = (ground & 0xFF) as f32 / 255.;
+        for (col, (_, colour, alpha)) in paints.iter().enumerate() {
+            let got = i.pixel(14 + col as u32 * 24, 12 + row as u32 * 18)[0] as f32;
+            let want = figma(*colour, *alpha, g);
+            // Exact over black and white; within 16 levels over the dark grey
+            // (linear-light blending was up to 60 off there).
+            let tolerance = if row < 2 { 2. } else { 16. };
+            assert!(
+                (got - want).abs() <= tolerance,
+                "ground {ground:06x}, paint {col}: {got} vs Figma {want}"
+            );
+        }
+    }
     // Opaque colours are converted, so they read back as authored.
     c.clear();
     c.shape(Shape::rect(Rect::new(10., 10., 20., 20.)).fill(hex(0x34C759)));
     let i = gpu.render(&mut renderer, &c, [100, 60], 1., [1.; 4], &mut NoText);
     let [r, g, b, _] = i.pixel(20, 20);
     assert!(r.abs_diff(0x34) <= 1 && g.abs_diff(0xC7) <= 1 && b.abs_diff(0x59) <= 1);
+}
+
+#[test]
+fn a_see_through_composite_presents_on_an_srgb_target_as_figma_shows_it() {
+    // A composite is blended in encoded sRGB inside, then presented into the
+    // host's target: its translucent result must land where Figma's would.
+    let mut gpu = Gpu::new();
+    gpu.format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    let mut c = Canvas::new();
+    c.shape(Shape::rect(Rect::new(0., 0., 50., 60.)).fill(hex(0x000000)));
+    c.shape(Shape::rect(Rect::new(50., 0., 50., 60.)).fill(hex(0xFFFFFF)));
+    let mut piece = Canvas::new();
+    piece.shape(Shape::rect(Rect::new(10., 10., 80., 40.)).fill(hexa(0xFFFFFF80)));
+    c.composite(figleaf::Composite::new(piece).opacity(0.5));
+    let i = gpu.render(&mut renderer, &c, [100, 60], 1., [1.; 4], &mut NoText);
+    // White at 50% inside, then the layer at 50%: white at 25% in all.
+    let over_black = i.pixel(25, 30)[0];
+    let over_white = i.pixel(75, 30)[0];
+    assert!(over_black.abs_diff(64) <= 2, "{over_black}");
+    assert!(over_white.abs_diff(255) <= 2, "{over_white}");
 }
 
 #[test]

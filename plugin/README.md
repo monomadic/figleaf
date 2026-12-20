@@ -121,7 +121,19 @@ snapshot kept beside it.
 node plugin/cli.js request <node-id> [part]   # the code for one use_figma call
 node plugin/cli.js join <part.json>...        # parts -> one snapshot (stdout)
 node plugin/cli.js export <snapshot.json>     # snapshot -> Rust (stdout)
+node plugin/cli.js export --host-fonts <snapshot.json>
 ```
+
+Figma behind the MCP server usually lacks the designer's fonts (SF Pro on a
+Mac) and marks such text "missing font", which the exporter refuses. The Rust
+never uses Figma's glyphs, so `--host-fonts` exports that text as the plugin
+would on the designer's machine; the host must still supply the fonts named
+in the generated comments.
+
+`node plugin/cli.js subtree [--own] <snapshot.json> <node-id>` cuts one node
+out of a snapshot as a snapshot of its own, so a host can export the pieces it
+places separately from one hash-checked snapshot instead of asking Figma
+again; `--own` keeps the node's own paints and effects without its children.
 
 **For an agent, step by step:**
 

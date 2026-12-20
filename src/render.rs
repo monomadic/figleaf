@@ -9,9 +9,13 @@
 //!
 //! Colours blend in the target's own space. On a plain `Rgba8Unorm` or
 //! `Bgra8Unorm` target that is encoded sRGB, which is how Figma blends. On an
-//! `*Srgb` target colours are converted first and blending is linear:
-//! translucent black (most shadows) is corrected to darken as Figma shows,
-//! other translucent colours come out slightly different from Figma.
+//! `*Srgb` target colours are converted first and the hardware blends in
+//! linear light, so each translucent colour (and each composite's result) is
+//! drawn with the colour and alpha that give Figma's value over black and
+//! over white. Translucent black is exact over any ground; other colours come
+//! near Figma between those grounds (white at 9% over sRGB 0x20 reads about
+//! 10 levels darker), since blending cannot read the ground. Inside a
+//! composite everything blends in encoded sRGB, as Figma does.
 use crate::{
     Canvas, Color, Error, Rect,
     paint::{Item, Mode, Outline},

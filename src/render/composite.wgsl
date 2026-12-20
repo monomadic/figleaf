@@ -66,6 +66,7 @@ fn sample_color(position:vec2f)->vec4f {
     if(any(p<vec2f(0.0))||any(p>=size)){return vec4f(0.0);}
     return textureSampleLevel(source,linear_sampler,p/size,0.0);
 }
+fn lin(c:vec3f)->vec3f{return select(pow((c+0.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(0.04045));}
 @fragment fn fs(@builtin(position) p:vec4f)->@location(0) vec4f {
     let s=textureLoad(source,vec2i(p.xy),0);let b=textureLoad(backdrop,vec2i(p.xy),0);
     let op=u32(params.op.x);
@@ -95,7 +96,14 @@ fn sample_color(position:vec2f)->vec4f {
     }
     if(op==6u){let coverage=textureLoad(silhouette,vec2i(p.xy),0).a;return select(s*coverage,mix(b,s,coverage),params.op.y>0.5);}
     if(op==7u){let m=textureLoad(silhouette,vec2i(p.xy),0);let coverage=select(m.a,sqrt(dot(m.rgb*m.rgb,vec3f(0.299,0.587,0.114))),params.op.y>0.5)*params.op.z;return mix(b,s,coverage);}
-    // Present an encoded-sRGB premultiplied image into the host's target.
-    if(params.op.y>0.5){let c=s.rgb/max(s.a,0.000001);let linear=select(pow((c+0.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(0.04045));return vec4f(linear*s.a,s.a);}
+    // Present an encoded-sRGB premultiplied image into a host target that
+    // blends in linear light (premultiplied blending). Figma would show
+    // s.rgb + (1-s.a)*ground in encoded values; the colour and alpha here give
+    // that exactly over black and white grounds (shapes.wgsl, `figma_blend`).
+    if(params.op.y>0.5){
+        if(s.a>=1.0||s.a<=0.0){return vec4f(lin(s.rgb),s.a);}
+        let over_black=lin(s.rgb);let alphas=vec3f(1.0)-lin(min(s.rgb+vec3f(1.0-s.a),vec3f(1.0)))+over_black;
+        return vec4f(over_black,(alphas.x+alphas.y+alphas.z)/3.0);
+    }
     return s;
 }

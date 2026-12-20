@@ -133,8 +133,10 @@ renderer.draw(&mut pass);
   figleaf's. Abner and Switchblade both do this.
 - An app that draws no text through figleaf passes `&mut text::NoText`.
 - Colours match Figma on a plain `Rgba8Unorm` or `Bgra8Unorm` target. On an
-  `*Srgb` target translucent colours blend differently; write them as the
-  opaque colour they make on their background.
+  `*Srgb` target opaque colours match, translucent ones are exact over black
+  and white and close between (the blend can't read the ground). Write
+  Figma's own alphas; for exact results over mid tones, put the piece in a
+  composite, which blends inside in encoded sRGB as Figma does.
 
 ### 5. Check it
 
