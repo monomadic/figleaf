@@ -1476,6 +1476,13 @@ impl Solved {
         self.transforms[id.0]
     }
 
+    /// Root-relative axis-aligned bounds of a node's local box, including
+    /// rotation: what a Figma group containing it measures.
+    pub fn bounds(&self, id: NodeId) -> Rect {
+        let r = self.rects[id.0];
+        self.transforms[id.0].bounds(Rect::new(0., 0., r.w, r.h))
+    }
+
     pub fn size(&self) -> [f32; 2] {
         [self.rects[0].w, self.rects[0].h]
     }

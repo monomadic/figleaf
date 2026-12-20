@@ -428,8 +428,13 @@ absolute children. Plain frames apply their children's resize constraints. Hidde
 participate. Draw calls use solved bounds and translations, including clips;
 layout errors return before appending paint. The plugin still only displays code.
 
+Groups follow Figma's rules: their children keep their constraints against the
+containing frame and the group's bounds are the union of where they land
+(`Solved::bounds`, `Rect::union`). A group inside auto layout moves as one
+fixed item, so its layers must keep their size. Rotated groups, fill/hug groups
+and a group selected as the root hard-error.
 Vertical baseline alignment, negative gaps,
-scaled/skewed nodes, groups,
+scaled/skewed nodes,
 pattern sources inside the responsive selection and
 responsive resizing of resolved geometry hard-error.
 Fixed-height text can wrap in its solved width; auto-height text uses the measured

@@ -6,6 +6,13 @@ changes priorities. Extend the library/renderer and plugin together where applic
 Completed implementation notes and comparisons are in the
 [progress archive](docs/progress-archive.md); dated claims there are historical.
 
+Responsive groups (2026-12-20): groups export inside responsive layouts. Their
+children keep constraints against the containing frame and the group's bounds
+are their union; a group in auto layout moves as one fixed item. Found on a
+filter toolbar's Toggle sidebar. Static exports also stopped offsetting
+group children twice: Figma gives their transforms relative to the container
+frame, not the group. Tests are synthetic, from Figma's documented rules.
+
 Scaled icons in fixed frames (2026-11-20): a stretch/scale constraint only
 counts as resizing when the parent can resize, so component icons (a vector set
 to scale inside a fixed 7x7 frame) export inside auto layout.
