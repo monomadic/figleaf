@@ -929,6 +929,34 @@ pub fn measure(nodes: &[Node]) -> Result<[f32; 2], Error> {
 
 /// The rectangle of every node relative to its parent. The supplied root size
 /// overrides authored/hug sizing and is clamped to the root's min/max limits.
+/// A Figma group's box after its children are placed: the smallest box in the
+/// group's own orientation that holds every child. `frame` is that
+/// orientation (its translation is ignored). Each child is its orientation and
+/// its root-relative origin and local size, as `Solved` gives for a node
+/// (`(solved.transform(id), solved[id])`) or as this returns for a nested
+/// group. Returns the box's root-relative origin and local size.
+pub fn group_bounds(frame: Transform, children: &[(Transform, Rect)]) -> Result<Rect, Error> {
+    let linear = |mut t: Transform| {
+        t.0[0][2] = 0.;
+        t.0[1][2] = 0.;
+        t
+    };
+    let frame = linear(frame);
+    let inverse = frame.inverse()?;
+    let mut boxes = children.iter().map(|&(t, r)| {
+        let mut t = linear(t);
+        t.0[0][2] = r.x;
+        t.0[1][2] = r.y;
+        inverse.compose(t).bounds(Rect::new(0., 0., r.w, r.h))
+    });
+    let first = boxes.next().ok_or(Error("group has no children"))?;
+    let b = boxes.fold(first, Rect::union);
+    let [x, y] = frame.point([b.x, b.y]);
+    let rect = Rect::new(x, y, b.w, b.h);
+    rect.validate()?;
+    Ok(rect)
+}
+
 pub fn solve(nodes: &[Node], root_size: [f32; 2]) -> Result<Vec<Rect>, Error> {
     let children = children_of(nodes)?;
     if nodes
@@ -1474,13 +1502,6 @@ impl Solved {
     /// Local-to-root transform, including all ancestor rotations and placement.
     pub fn transform(&self, id: NodeId) -> Transform {
         self.transforms[id.0]
-    }
-
-    /// Root-relative axis-aligned bounds of a node's local box, including
-    /// rotation: what a Figma group containing it measures.
-    pub fn bounds(&self, id: NodeId) -> Rect {
-        let r = self.rects[id.0];
-        self.transforms[id.0].bounds(Rect::new(0., 0., r.w, r.h))
     }
 
     pub fn size(&self) -> [f32; 2] {

@@ -1185,7 +1185,7 @@ test('responsive groups follow their children’s constraints against the frame'
   const [topRight,center]=root.children.splice(1,2);
   root.children.splice(1,0,group('9:1','Group',[topRight,center]));
   const r=exportHierarchy([root]);assert.deepEqual(r.errors,[]);
-  assert.match(r.code,/let group_2 = solved\.bounds\(node_3\)\.union\(solved\.bounds\(node_4\)\);/);
+  assert.match(r.code,/let group_2 = figleaf::layout::group_bounds\(group_2_frame, &\[\(solved\.transform\(node_3\), solved\[node_3\]\), \(solved\.transform\(node_4\), solved\[node_4\]\)\]\)\?;/);
   const checks=sizes.map(({size,boxes})=>{
     const [tr,c]=[boxes[2].rect,boxes[3].rect];
     const union=[Math.min(tr[0],c[0]),Math.min(tr[1],c[1])];union.push(Math.max(tr[0]+tr[2],c[0]+c[2])-union[0],Math.max(tr[1]+tr[3],c[1]+c[3])-union[1]);
@@ -1210,8 +1210,52 @@ test('responsive groups in auto layout move as one fixed item',()=>{
   let bad=exportHierarchy([root]);assert.equal(bad.code,null);
   icon.layoutSizingHorizontal='FIXED';icon.minWidth=40;
   bad=exportHierarchy([root]);assert.equal(bad.code,null);assert.ok(bad.errors.some(e=>e.message.includes('keep their size')));
-  icon.minWidth=null;header.children[0].relativeTransform=[[0,1,0],[-1,0,36]];
-  bad=exportHierarchy([root]);assert.equal(bad.code,null);assert.ok(bad.errors.some(e=>e.message.includes('Rotated or flipped responsive groups')));
   const lone=group('9:3','Root group',[structuredClone(require('./responsive-constraints-reference.json'))]);
   bad=exportHierarchy([lone]);assert.equal(bad.code,null);assert.ok(bad.errors.some(e=>e.message.includes('Select the frame containing')));
+});
+
+// Synthetic, from Figma's documented rules: a rotated group's box is the
+// smallest box in its own orientation around its children.
+const rot=(deg,x,y)=>{const r=deg*Math.PI/180,c=Math.round(Math.cos(r)*1e9)/1e9,s=Math.round(Math.sin(r)*1e9)/1e9;return [[c,s,x],[-s,c,y]];};
+const apply=(m,p)=>[m[0][0]*p[0]+m[0][1]*p[1]+m[0][2],m[1][0]*p[0]+m[1][1]*p[1]+m[1][2]];
+// The group's box in orientation `m` (translation ignored) around children
+// given as [transform, w, h]: returns [origin x, origin y, w, h].
+function orientedBox(m, children) {
+  const lin=[[m[0][0],m[0][1],0],[m[1][0],m[1][1],0]], inv=[[lin[0][0],lin[1][0],0],[lin[0][1],lin[1][1],0]]; // orthonormal
+  const pts=children.flatMap(([t,w,h])=>[[0,0],[w,0],[0,h],[w,h]].map(p=>apply(inv,apply(t,p))));
+  const lo=[0,1].map(a=>Math.min(...pts.map(p=>p[a]))), hi=[0,1].map(a=>Math.max(...pts.map(p=>p[a])));
+  return [...apply(lin,lo),hi[0]-lo[0],hi[1]-lo[1]];
+}
+function rotatedGroup(id, deg, children) {
+  const m=rot(deg,0,0), [x,y,w,h]=orientedBox(m,children.map(c=>[c.relativeTransform,c.width,c.height]));
+  m[0][2]=x;m[1][2]=y;
+  return {...group(id,'Rotated group',children),relativeTransform:m,width:w,height:h};
+}
+const near=(code,label)=>`for (a,b) in [actual.x,actual.y,actual.w,actual.h].into_iter().zip(${code}) { assert!((a-b).abs()<1e-3, "{}: {:?}", ${JSON.stringify(label)}, actual); }`;
+test('rotated responsive groups measure their children in their own orientation',()=>{
+  const root=structuredClone(require('./responsive-constraints-reference.json'));
+  const [topLeft]=root.children.splice(0,1);
+  const tilted=node({id:'9:4',name:'Tilted',relativeTransform:rot(30,40,60),width:30,height:10});
+  const g=rotatedGroup('9:5',30,[tilted,topLeft]);
+  root.children.unshift(g);
+  const r=exportHierarchy([root]);assert.deepEqual(r.errors,[]);
+  // Fixed MIN children don't move, so the group keeps its authored box at every size.
+  const body=[[300,300],[240,240],[420,360]].map(size=>`let boxes=selection_layout(Some([${size.map(f32)}])).unwrap();let actual=boxes[1];${near(`[${[g.relativeTransform[0][2],g.relativeTransform[1][2],g.width,g.height].map(f32)}]`,'group')}`).join('\n');
+  compileAndRun(r.code,body,'rotated-group');
+  const flipped=structuredClone(root);flipped.children[0].relativeTransform=[[1,0,g.relativeTransform[0][2]],[0,-1,g.relativeTransform[1][2]]];
+  assert.deepEqual(exportHierarchy([flipped]).errors,[]);
+});
+test('rotated groups in auto layout rotate their layers with them',()=>{
+  const root=structuredClone(require('./responsive-layout-reference.json'));
+  const sizes=require('./responsive-layout-sizes.json');
+  const header=root.children[0], icon=header.children[0];
+  // Rotating the 24×24 icon and its group 90° about the icon's centre keeps the
+  // same envelope, so flow is unchanged; the origin moves to a corner.
+  const [x,y]=[icon.relativeTransform[0][2],icon.relativeTransform[1][2]];
+  icon.relativeTransform=rot(90,x,y+24);
+  header.children[0]={...group('9:6','Icon group',[icon]),relativeTransform:rot(90,x,y+24),width:24,height:24};
+  const r=exportHierarchy([root]);assert.deepEqual(r.errors,[]);
+  assert.match(r.code,/Icon group[^\n]*\n[^\n]*\.rotation\(90\.0\)/);
+  const body=sizes.map(({size,boxes})=>{const b=boxes[2].rect;const e=`[${[b[0],b[1]+24,24,24].map(f32)}]`;return `let boxes=selection_layout(Some([${size.map(f32)}])).unwrap();let actual=boxes[2];${near(e,'group')}let actual=boxes[3];${near(e,'icon')}`;}).join('\n');
+  compileAndRun(r.code,body,'rotated-flow-group');
 });
