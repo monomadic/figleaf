@@ -4,7 +4,7 @@ const __html__ = "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\
  * Kept independent of the UI so the same validator is exercised by tests. */
 function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = new Map(), resources = {}) {
   const errors = [], lines = [], fonts = [];
-  const layoutNodes = new Map(), layoutLines = [], layoutRects = new WeakMap(), layoutTransforms = new WeakMap();
+  const layoutNodes = new Map(), layoutLines = [], groupBounds = new Map(), layoutRects = new WeakMap(), layoutTransforms = new WeakMap();
   let responsive = false;
   const measuredText = new Map(), baselineText = new Set();
   let maskIndex = 0, compositeIndex=0, unicodeText=false;
@@ -202,7 +202,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     const reject = message => fail(n, path, message);
     let childClip = clip;
     let world = parentTransform;
-    let scope=null, deferredBorder=null;
+    let scope=null, deferredBorder=null, childWorld=null;
     const outerTarget=target;
     try {
       const types = ['FRAME', 'SLOT', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'GROUP', 'RECTANGLE', 'ELLIPSE', 'LINE', 'TEXT', 'VECTOR', 'POLYGON', 'STAR', 'BOOLEAN_OPERATION'];
@@ -230,6 +230,9 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       const local = root ? transform.map(r=>[r[0],r[1],0]) : transform;
       world = compose(parentTransform,local);
       inverse(world);
+      // Figma: a group is not a container parent, so its children's relative
+      // transforms name the group's container, not the group.
+      if (n.type === 'GROUP') childWorld = compose(world, inverse(local));
       const box = [0, 0, n.width, n.height];
       box.forEach(number);
       if (layoutNodes.has(n)) {
@@ -568,10 +571,10 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         const opacity=child.opacity ?? 1;
         if (!Number.isFinite(opacity) || opacity<0 || opacity>1) fail(child,path+' / '+child.name,'Invalid mask opacity.');
         lines.push(`    let mut mask_${id} = Canvas::new();`);
-        visit(child,path+' / '+child.name,world,childClip,false,depth+1,`mask_${id}`,true,maskDepth+1,compositeDepth);
+        visit(child,path+' / '+child.name,childWorld||world,childClip,false,depth+1,`mask_${id}`,true,maskDepth+1,compositeDepth);
         lines.push(`    let mut masked_${id} = Canvas::new();`);
         active={id,kind,opacity};
-      } else visit(child,path+' / '+child.name,world,childClip,false,depth+1,active ? `masked_${active.id}` : target,false,maskDepth+(active?1:0),compositeDepth);
+      } else visit(child,path+' / '+child.name,childWorld||world,childClip,false,depth+1,active ? `masked_${active.id}` : target,false,maskDepth+(active?1:0),compositeDepth);
     }
     finishMask();
     if(deferredBorder)lines.push(deferredBorder);
@@ -598,7 +601,11 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
   }
   // `parentResizes`: whether the parent's solved size can differ from its
   // authored one. A stretch/scale constraint only resizes a child when it can.
-  function layoutNode(n, parent, path, depth=0, baselineScope=false, parentResizes=true) {
+  // `attach`: the tree node a child is added to and the origin its absolute
+  // offset is measured from. Groups are not containers in Figma: their
+  // children attach to the group's container frame, or to the group itself
+  // when the group sits in auto-layout flow and moves as one fixed item.
+  function layoutNode(n, parent, path, depth=0, baselineScope=false, parentResizes=true, attach=parent&&{node:parent,origin:[0,0]}) {
     if(n.visible===false)return;
     try {
       if(depth>128 || layoutNodes.size>=5000)throw Error('Responsive layout exceeds hierarchy limits.');
@@ -623,14 +630,28 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if(sizing.some(v=>!['FIXED','HUG','FILL'].includes(v)))throw Error('Unknown responsive sizing mode.');
       if(sizing.includes('HUG')&&!stack&&n.type!=='TEXT')throw Error('Responsive hug sizing requires an auto-layout frame or measured text.');
       if(parent!==null&&sizing.includes('FILL')&&!inFlow)throw Error('Responsive fill sizing requires an in-flow auto-layout child.');
-      if(n.type==='GROUP')throw Error('Responsive groups require group-bound recomputation and are unsupported.');
+      if(n.type==='GROUP') {
+        if(parent===null)throw Error('Select the frame containing this group; a resized group scales its children.');
+        if(rotated)throw Error('Rotated or flipped responsive groups are unsupported.');
+        if(sizing.some(v=>v!=='FIXED')||baselineScope)throw Error('Responsive groups require fixed sizing and no baseline alignment.');
+        if(!inFlow) {
+          // Children keep their constraints against the container frame; the
+          // group's bounds are the union of where they land.
+          layoutLines.push(`    // ${comment(path)} [${comment(n.id)}] group bounds follow its children`);
+          for(const child of n.children||[])layoutNode(child,n,path+' / '+child.name,depth+1,baselineScope,parentResizes,attach);
+          const children=(n.children||[]).filter(c=>layoutNodes.has(c)).map(c=>layoutNodes.get(c));
+          if(!children.length)throw Error('Responsive groups need a visible child.');
+          groupBounds.set(i,children);
+          return;
+        }
+      }
       const constraints=[n.constraints?.horizontal??'MIN',n.constraints?.vertical??'MIN'];
       const constrained=parent!==null&&!inFlow;
       if(rotated&&(sizing.some(v=>v!=='FIXED')||baselineScope||constrained&&constraints.some(c=>c!=='MIN')))throw Error('Rotated or flipped responsive nodes require fixed sizing, min constraints and no baseline alignment.');
       if(constrained && constraints.some(c=>!['MIN','CENTER','MAX','STRETCH','SCALE'].includes(c)))throw Error('Unknown responsive constraint.');
       if(constrained)constraints.forEach((c,a)=>{
         if(['STRETCH','SCALE'].includes(c)&&sizing[a]!=='FIXED')throw Error('Stretch/scale constraints require fixed sizing on that axis.');
-        if(c==='SCALE'&&[parent.width,parent.height][a]===0)throw Error('Scale constraints require a nonzero authored parent size.');
+        if(c==='SCALE'&&[attach.node.width,attach.node.height][a]===0)throw Error('Scale constraints require a nonzero authored parent size.');
       });
       if(baselineScope && n.type==='TEXT' && constrained && ['STRETCH','SCALE'].includes(constraints[1]))throw Error('Baseline text with vertically resizing constraints is unsupported.');
       if(n.type==='TEXT') {
@@ -675,7 +696,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       expr+=`.width(Sizing::${{FIXED:'Fixed',HUG:'Hug',FILL:'Fill'}[sizing[0]]}).height(Sizing::${{FIXED:'Fixed',HUG:'Hug',FILL:'Fill'}[sizing[1]]})`;
       expr+=`.min(${array(min)}).max([${max.map(v=>v===Infinity?'f32::INFINITY':number(v)).join(', ')}])`;
       if(baselineText.has(n))expr+='.measure_baseline()';
-      if(parent&&!inFlow)expr+=`.absolute(${array([t[0][2],t[1][2]])})`;
+      if(parent&&!inFlow)expr+=`.absolute(${array([t[0][2]-attach.origin[0],t[1][2]-attach.origin[1]])})`;
       if(constrained&&constraints.some(c=>c!=='MIN'))expr+=`.constraints(${constraints.map(c=>'figleaf::layout::Constraint::'+({MIN:'Min',CENTER:'Center',MAX:'Max',STRETCH:'Stretch',SCALE:'Scale'}[c])).join(', ')})`;
       if(stack){
         if(n.strokesIncludedInLayout && (n.strokes||[]).some(p=>p.visible!==false)) {
@@ -699,10 +720,11 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         if(!primary||!counter||grid&&(primary!=='Min'||counter!=='Min'))throw Error('Responsive baseline/unknown alignment is unsupported.');
         expr+=`.paddings(${array(padding)}).gap(${number(gap)}).align(LayoutAlign::${primary}, LayoutAlign::${counter})`;
       }
+      if(attach?.fixed&&resizes)throw Error('Layers in a group inside auto layout must keep their size, or the group would need to reflow.');
       layoutLines.push(`    // ${comment(path)} [${comment(n.id)}]`);
       if(parent===null)layoutLines.push(`    let mut tree = Tree::new(${expr});`, '    let node_0 = tree.root();');
-      else layoutLines.push(`    let node_${i} = tree.add(node_${layoutNodes.get(parent)}, ${expr});`);
-      if(n.type!=='BOOLEAN_OPERATION')for(const child of n.children||[])layoutNode(child,n,path+' / '+child.name,depth+1,baselineScope,resizes);
+      else layoutLines.push(`    let node_${i} = tree.add(node_${layoutNodes.get(attach.node)}, ${expr});`);
+      if(n.type!=='BOOLEAN_OPERATION')for(const child of n.children||[])layoutNode(child,n,path+' / '+child.name,depth+1,baselineScope,n.type==='GROUP'?false:resizes,n.type==='GROUP'?{node:n,origin:[t[0][2],t[1][2]],fixed:true}:{node:n,origin:[0,0]});
     } catch(e){fail(n,path,e.message);}
   }
   try {responsive=!!hasLayout(selection[0]);if(responsive)layoutNode(selection[0],null,selection[0].name);}catch(e){fail(selection[0],selection[0].name,e.message);}
@@ -736,7 +758,9 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         ...[...measuredText.keys()].map(n=>`        if node == node_${layoutNodes.get(n)} { return text_${layoutNodes.get(n)}.${baselineText.size?`measure_with_baseline(backend, width, ${baselineText.has(n)&&(n.layoutSizingVertical??'FIXED')==='FIXED'?`Some(${number(Math.max(n.minHeight??0,Math.min(n.maxHeight??Infinity,n.height)))})`:'None'})`:'measure(backend, width)'}.map(Some); }`),
         '        Ok(None)', '    })?;',
       ] : ['    let solved = match size { Some(size) => tree.solve(size)?, None => tree.solve_natural()? };']),
-      `    Ok([${[...layoutNodes.values()].map(i=>`solved[node_${i}]`).join(', ')}])`, '}',
+      // Inner groups have higher indices, so define them first.
+      ...[...groupBounds].reverse().map(([i,children])=>`    let group_${i} = ${children.map(j=>groupBounds.has(j)?`group_${j}`:`solved.bounds(node_${j})`).reduce((a,b)=>`${a}.union(${b})`)};`),
+      `    Ok([${[...layoutNodes.values()].map(i=>groupBounds.has(i)?`group_${i}`:`solved[node_${i}]`).join(', ')}])`, '}',
     ] : []),
     '', `pub fn draw_selection(canvas: &mut Canvas${responsive?`, size: ${measuredText.size?'[Option<f32>; 2]':'Option<[f32; 2]>'}`:''}${fonts.length ? `, fonts: [usize; ${fonts.length}]` : ''}${measuredText.size?', backend: &mut dyn figleaf::text::Backend':''})${responsive?' -> Result<(), figleaf::Error>':''} {`,
   ];

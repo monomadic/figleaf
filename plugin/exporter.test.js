@@ -931,7 +931,7 @@ test('unsupported responsive behavior gives layer-specific errors and no Rust',(
   for(const patch of [
     {layoutSizingHorizontal:'HUG'}, {layoutSizingHorizontal:'FILL',layoutPositioning:'ABSOLUTE'},
     {layoutPositioning:'ABSOLUTE',constraints:{horizontal:'UNKNOWN',vertical:'MIN'}},
-    {layoutSizingHorizontal:'BOGUS'},{type:'GROUP'},
+    {layoutSizingHorizontal:'BOGUS'},
     {type:'TEXT',textAutoResize:'HEIGHT'},
     {type:'VECTOR',layoutSizingHorizontal:'FILL'},
   ]) {
@@ -1153,4 +1153,65 @@ test('component slots export like frames, in auto layout',()=>{
     fs.writeFileSync(path.join(tmp,'main.rs'),r.code+'\nfn main(){let b=selection_layout(None).unwrap();assert_eq!(b[0],Rect::new(0.0,0.0,28.0,28.0));assert_eq!(b[1],Rect::new(4.0,4.0,20.0,20.0));assert_eq!(b[2],Rect::new(6.0,6.0,16.0,16.0));}');
     execFileSync('rustc',['--edition=2024',path.join(tmp,'main.rs'),'--extern',`figleaf=${path.join(tmp,'libfigleaf.rlib')}`,'-o',path.join(tmp,'main')]);execFileSync(path.join(tmp,'main'));
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+});
+
+// Synthetic: built from Figma's documented group rules (children's transforms
+// and constraints name the container frame; a group's bounds are its
+// children's union), not compared beside a Figma export.
+function compileAndRun(code, body, label) {
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),`figleaf-${label}-`));
+  try {
+    execFileSync('rustc',['--edition=2024','--crate-name=figleaf','--crate-type=rlib',path.resolve(__dirname,'../src/lib.rs'),'-o',path.join(tmp,'libfigleaf.rlib')]);
+    fs.writeFileSync(path.join(tmp,'main.rs'),code+'\nfn main(){'+body+'}');
+    execFileSync('rustc',['--edition=2024',path.join(tmp,'main.rs'),'--extern',`figleaf=${path.join(tmp,'libfigleaf.rlib')}`,'-o',path.join(tmp,'main')]);execFileSync(path.join(tmp,'main'));
+  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+}
+const f32=x=>Number.isInteger(x)?x+'.0':String(x);
+function group(id, name, children) {
+  const xs=children.map(c=>c.relativeTransform[0][2]), ys=children.map(c=>c.relativeTransform[1][2]);
+  const x=Math.min(...xs), y=Math.min(...ys);
+  const w=Math.max(...children.map(c=>c.relativeTransform[0][2]+c.width))-x, h=Math.max(...children.map(c=>c.relativeTransform[1][2]+c.height))-y;
+  return {id,name,type:'GROUP',visible:true,opacity:1,blendMode:'PASS_THROUGH',relativeTransform:[[1,0,x],[0,1,y]],width:w,height:h,effects:[],layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED',children};
+}
+test('group children keep their container-relative transforms in static export',()=>{
+  const child=node({id:'3:3',relativeTransform:[[1,0,50],[0,1,40]],width:10,height:10});
+  const root=node({id:'4:4',type:'FRAME',fills:[],children:[group('2:2','G',[child])]});
+  const r=exportHierarchy([root]);assert.deepEqual(r.errors,[]);
+  assert.match(r.code,/Rect::new\(0.0, 0.0, 10.0, 10.0\)\)\.fill\(\[[^\]]*\]\)\.transform\(Transform::new\(\[\[1.0, 0.0, 50.0\], \[0.0, 1.0, 40.0\]\]\)\)/);
+});
+test('responsive groups follow their children’s constraints against the frame',()=>{
+  const root=structuredClone(require('./responsive-constraints-reference.json'));
+  const sizes=require('./responsive-constraints-sizes.json');
+  const [topRight,center]=root.children.splice(1,2);
+  root.children.splice(1,0,group('9:1','Group',[topRight,center]));
+  const r=exportHierarchy([root]);assert.deepEqual(r.errors,[]);
+  assert.match(r.code,/let group_2 = solved\.bounds\(node_3\)\.union\(solved\.bounds\(node_4\)\);/);
+  const checks=sizes.map(({size,boxes})=>{
+    const [tr,c]=[boxes[2].rect,boxes[3].rect];
+    const union=[Math.min(tr[0],c[0]),Math.min(tr[1],c[1])];union.push(Math.max(tr[0]+tr[2],c[0]+c[2])-union[0],Math.max(tr[1]+tr[3],c[1]+c[3])-union[1]);
+    const expected=[boxes[0],boxes[1],{name:'Group',rect:union},...boxes.slice(2)];
+    return `let actual=selection_layout(Some([${size.map(f32)}])).unwrap();${expected.map((b,i)=>`assert_eq!(actual[${i}],Rect::new(${b.rect.map(f32)}),${JSON.stringify(b.name)});`).join('')}`;
+  }).join('\n');
+  compileAndRun(r.code,checks,'group-constraints');
+});
+test('responsive groups in auto layout move as one fixed item',()=>{
+  const root=structuredClone(require('./responsive-layout-reference.json'));
+  const sizes=require('./responsive-layout-sizes.json');
+  const header=root.children[0], icon=header.children[0];
+  header.children[0]=group('9:2','Icon group',[icon]);
+  icon.layoutPositioning='AUTO';
+  const r=exportHierarchy([root]);assert.deepEqual(r.errors,[]);
+  const checks=sizes.map(({size,boxes})=>{
+    const expected=[boxes[0],boxes[1],{name:'Icon group',rect:boxes[2].rect},...boxes.slice(2)];
+    return `let actual=selection_layout(Some([${size.map(f32)}])).unwrap();${expected.map((b,i)=>`assert_eq!(actual[${i}],Rect::new(${b.rect.map(f32)}),${JSON.stringify(b.name)});`).join('')}`;
+  }).join('\n');
+  compileAndRun(r.code,checks,'group-flow');
+  icon.layoutSizingHorizontal='FILL';icon.layoutPositioning='AUTO';
+  let bad=exportHierarchy([root]);assert.equal(bad.code,null);
+  icon.layoutSizingHorizontal='FIXED';icon.minWidth=40;
+  bad=exportHierarchy([root]);assert.equal(bad.code,null);assert.ok(bad.errors.some(e=>e.message.includes('keep their size')));
+  icon.minWidth=null;header.children[0].relativeTransform=[[0,1,0],[-1,0,36]];
+  bad=exportHierarchy([root]);assert.equal(bad.code,null);assert.ok(bad.errors.some(e=>e.message.includes('Rotated or flipped responsive groups')));
+  const lone=group('9:3','Root group',[structuredClone(require('./responsive-constraints-reference.json'))]);
+  bad=exportHierarchy([lone]);assert.equal(bad.code,null);assert.ok(bad.errors.some(e=>e.message.includes('Select the frame containing')));
 });

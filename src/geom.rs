@@ -57,6 +57,17 @@ impl Rect {
             h: ((self.y + self.h).min(b.y + b.h) - y).max(0.),
         }
     }
+    /// Smallest rectangle containing both, like a Figma group's bounds.
+    pub fn union(self, b: Self) -> Self {
+        let x = self.x.min(b.x);
+        let y = self.y.min(b.y);
+        Self {
+            x,
+            y,
+            w: (self.x + self.w).max(b.x + b.w) - x,
+            h: (self.y + self.h).max(b.y + b.h) - y,
+        }
+    }
     pub fn contains(self, p: [f32; 2]) -> bool {
         p[0] >= self.x && p[0] < self.x + self.w && p[1] >= self.y && p[1] < self.y + self.h
     }
