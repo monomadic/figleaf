@@ -130,6 +130,11 @@ never uses Figma's glyphs, so `--host-fonts` exports that text as the plugin
 would on the designer's machine; the host must still supply the fonts named
 in the generated comments.
 
+`node plugin/cli.js subtree [--own] <snapshot.json> <node-id>` cuts one node
+out of a snapshot as a snapshot of its own, so a host can export the pieces it
+places separately from one hash-checked snapshot instead of asking Figma
+again; `--own` keeps the node's own paints and effects without its children.
+
 **For an agent, step by step:**
 
 1. Find the node id (Figma's `node-id=441-430` in a link is `441:430`). Snapshot

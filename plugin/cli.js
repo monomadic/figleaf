@@ -4,6 +4,7 @@
  *   node plugin/cli.js request <node-id> [part]   code for one Figma API call
  *   node plugin/cli.js join <part.json>... > snapshot.json
  *   node plugin/cli.js export [--host-fonts] <snapshot.json> > component.rs
+ *   node plugin/cli.js subtree [--own] <snapshot.json> <node-id> > part.json
  *
  * `request` prints plugin/snapshot.js plus the one line that runs it; an
  * agent sends that through Figma's MCP `use_figma` tool and saves each
@@ -98,6 +99,37 @@ async function exportSnapshot(snapshot, { hostFonts = false } = {}) {
   return exportWithAssets([root], envelope.colorProfile || 'SRGB', api, decode);
 }
 
+// One node of a snapshot as a snapshot of its own: what `request <node-id>`
+// would have returned for it, cut from a snapshot already taken (and
+// hash-checked) instead of asking Figma again. `own` keeps the node's own
+// paints and effects and leaves its children out, for a host that draws them
+// separately. Variables keep only the values resolved at nodes still inside.
+function subtreeSnapshot(snapshot, nodeId, { own = false } = {}) {
+  if (!snapshot || snapshot.figleafSnapshot !== 1) throw Error('Not a version 1 snapshot.');
+  let found = null;
+  const walk = n => {
+    if (!n || typeof n !== 'object' || found) return;
+    if (n.id === nodeId) { found = n; return; }
+    (n.children || []).forEach(walk);
+  };
+  walk(snapshot.root);
+  if (!found) throw Error(`No node ${nodeId} in this snapshot.`);
+  const root = JSON.parse(JSON.stringify(found));
+  if (own && Array.isArray(root.children)) root.children = [];
+  root.relativeTransform = [[1, 0, 0], [0, 1, 0]];
+  root.x = 0; root.y = 0;
+  const ids = new Set();
+  const collect = n => { if (n && typeof n === 'object') { ids.add(n.id); (n.children || []).forEach(collect); } };
+  collect(root);
+  const variables = {};
+  for (const [id, v] of Object.entries(snapshot.variables || {})) {
+    if (!v) continue;
+    const resolved = Object.fromEntries(Object.entries(v.resolved || {}).filter(([at]) => ids.has(at)));
+    if (Object.keys(resolved).length) variables[id] = { ...v, resolved };
+  }
+  return { figleafSnapshot: 1, colorProfile: snapshot.colorProfile, root, variables, sources: snapshot.sources || {} };
+}
+
 // The snapshot text from its parts, or an error naming what is wrong.
 function joinParts(parts) {
   if (!parts.length) throw Error('No parts given.');
@@ -130,7 +162,10 @@ const usage = `usage:
   node plugin/cli.js export [--host-fonts] <snapshot.json>
                                                    print the Rust for a snapshot (stdout);
                                                    --host-fonts exports text whose font
-                                                   Figma lacked where the snapshot ran`;
+                                                   Figma lacked where the snapshot ran
+  node plugin/cli.js subtree [--own] <snapshot.json> <node-id>
+                                                   one node of a snapshot as its own snapshot;
+                                                   --own leaves its children out`;
 
 async function main(argv) {
   const [command, ...args] = argv;
@@ -142,6 +177,15 @@ async function main(argv) {
     const text = joinParts(args.map(f => JSON.parse(fs.readFileSync(f, 'utf8'))));
     process.stdout.write(JSON.stringify(JSON.parse(text), null, 1) + '\n');
     return 0;
+  }
+  if (command === 'subtree') {
+    const own = args[0] === '--own';
+    if (own) args.shift();
+    if (args.length === 2) {
+      const cut = subtreeSnapshot(JSON.parse(fs.readFileSync(args[0], 'utf8')), args[1], { own });
+      process.stdout.write(JSON.stringify(cut, null, 1) + '\n');
+      return 0;
+    }
   }
   const hostFonts = command === 'export' && args[0] === '--host-fonts';
   if (hostFonts) args.shift();
@@ -158,4 +202,4 @@ async function main(argv) {
 if (require.main === module) {
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => { process.stderr.write(`${e.message}\n`); process.exitCode = 1; });
 }
-module.exports = { exportSnapshot, joinParts, requestCode, hydrate };
+module.exports = { exportSnapshot, joinParts, requestCode, hydrate, subtreeSnapshot };
