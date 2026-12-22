@@ -4,6 +4,13 @@
 #[allow(unused_imports)]
 use figleaf::{Canvas, Rect, Shape, Text, Shadow, StrokeAlign, Gradient, LinearGradient, VectorPath, WindingRule, Transform, StrokeCap, StrokeJoin, ArcData, Clip, Mask, MaskType, Paint, Image, ImagePaint, ImageScaleMode, Pattern, TileType, PatternAlignment, Composite, BlendMode};
 use figleaf::layout::{Node, Sizing, Tree, Align as LayoutAlign};
+/// Which box of `selection_layout` is which layer.
+pub mod node {
+    #![allow(dead_code)]
+    pub const ROOT: usize = 0;
+    pub const BORDER_FILL: usize = 1;
+    pub const PLAIN_FILL: usize = 2;
+}
 // None uses authored/hug root sizing. Some(size) supplies a root size, clamped to min/max.
 pub fn selection_layout(size: Option<[f32; 2]>) -> Result<[Rect; 3], figleaf::Error> {
     // Temporary border minimum validation [559:553]

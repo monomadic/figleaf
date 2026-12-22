@@ -1551,6 +1551,23 @@ impl Canvas {
         self
     }
 
+    /// Clips everything on this canvas to `clip` as well, as a Figma frame
+    /// that clips its content does. Masks keep their own extent; the content
+    /// they show is clipped.
+    pub fn intersect_clip(&mut self, clip: crate::Clip) -> &mut Self {
+        for item in &mut self.items {
+            match item {
+                Item::Shape(s) => s.clips.push(clip.clone()),
+                Item::Text(t) => t.clips.push(clip.clone()),
+                Item::Composite(c) => c.clips.push(clip.clone()),
+                Item::Masked(m) => {
+                    m.content.intersect_clip(clip.clone());
+                }
+            }
+        }
+        self
+    }
+
     /// Composes a translation onto every item's local-to-canvas transform and
     /// onto each clip's own transform, which is how every kind of item places
     /// itself.

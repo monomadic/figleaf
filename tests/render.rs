@@ -1204,6 +1204,44 @@ fn fitted_dashes_preserve_caps_corners_alpha_and_cache() {
     assert!(i.rgba.iter().all(|v| *v == 0));
 }
 
+/// Both canvases come from Figma's own data (plugin/branching-reference.json):
+/// the exported centerlines, and the outlines Figma resolved for them.
+#[test]
+fn branching_strokes_draw_what_figma_outlined() {
+    mod generated {
+        include!("../examples/generated/branching.rs");
+    }
+    #[allow(clippy::approx_constant)] // outlines at 45 degrees
+    mod reference {
+        include!("../examples/generated/branching_expected.rs");
+    }
+    let (mut actual, mut expected) = (Canvas::new(), Canvas::new());
+    generated::draw_selection(&mut actual);
+    reference::draw_selection(&mut expected);
+    let gpu = Gpu::new();
+    let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    for scale in [1u32, 4] {
+        let size = [320 * scale, 290 * scale];
+        let mut shot = |c: &Canvas| {
+            let image = gpu.render(&mut renderer, c, size, scale as f32, [1.; 4], &mut NoText);
+            assert!(renderer.problems().is_empty(), "{:?}", renderer.problems());
+            image
+        };
+        let (a, b) = (shot(&actual), shot(&expected));
+        let mut worst = (0, 0, 0);
+        for y in 0..size[1] {
+            for x in 0..size[0] {
+                let (p, q) = (a.pixel(x, y), b.pixel(x, y));
+                let most = (0..4).map(|i| p[i].abs_diff(q[i])).max().unwrap();
+                worst = worst.max((most, x, y));
+            }
+        }
+        // A sample point exactly on a 45 degree edge may fall either way, a
+        // quarter of a pixel; a missing corner or cap differs fully.
+        assert!(worst.0 <= 64, "{worst:?} at scale {scale}");
+    }
+}
+
 #[test]
 fn endpoints_are_independent_and_triangle_shaft_is_trimmed() {
     use figleaf::{StrokeCap, Transform, VectorPath, WindingRule};

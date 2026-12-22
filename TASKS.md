@@ -6,6 +6,12 @@ changes priorities. Extend the library/renderer and plugin together where applic
 Completed implementation notes and comparisons are in the
 [progress archive](docs/progress-archive.md); dated claims there are historical.
 
+Inputs, names and branches (2026-12-23): `export --inputs` lets the app pass
+each text and icon, `node` names the solved boxes, and strokes whose segments
+branch export as centerlines. The branch rule was read from outlines Figma
+resolved for 21 networks and checked against them (`examples/branching.rs`);
+the inputs tests are synthetic. Found on Abner's one-window controls.
+
 See-through colours on sRGB targets (2026-12-20): each translucent shape,
 text run and composite result is drawn with the colour and alpha that give
 Figma's encoded-sRGB blend over black and white, generalising the old
@@ -160,7 +166,7 @@ blend mode.
    fixtures unchanged.
 
 7. **Remaining paint and geometry exceptions.** Prioritize cases blocking real
-   designs: branching/isolated stroke networks, rounded vector vertices,
+   designs: isolated stroke vertices, dashed or inside/outside branching strokes, rounded vector vertices,
    per-vertex joins and per-region paints; unequal dashed borders and remaining
    primitive effects; progressive/duplicate blurs and background blur on
    groups/text/lines; vector-mask sources requiring resolved outlines; image

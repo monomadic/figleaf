@@ -260,10 +260,30 @@ test('unsupported stroke topology and styling fail closed', () => {
   const n=require('./stroke-reference.json').children[0];
   for(const patch of [
     {variableWidthStrokeProperties:{widthProfile:'WEDGE'}}, {complexStrokeProperties:{type:'BRUSH'}}, {strokeCap:'UNKNOWN_ARROW'}, {strokeJoin:'unknown'}, {strokeMiterLimit:0}, {strokeWeight:-1}, {dashPattern:[-2,2]},
-    {vectorNetwork:{vertices:[{x:0,y:0},{x:10,y:0},{x:0,y:10},{x:10,y:10}],segments:[{start:0,end:1},{start:0,end:2},{start:0,end:3}]}},
+{dashPattern:[2,2],vectorNetwork:{vertices:[{x:0,y:0},{x:10,y:0},{x:0,y:10},{x:10,y:10}],segments:[{start:0,end:1},{start:0,end:2},{start:0,end:3}]}},
     {vectorNetwork:{vertices:[{x:0,y:0}],segments:[]}},
     {vectorNetwork:{vertices:[{x:0,y:0}],segments:[{start:0,end:2}]}},
   ]) {const r=exportHierarchy([{...n,...patch}]);assert.equal(r.code,null);assert.ok(r.errors.length);}
+});
+
+// The networks and outlines are Figma's own, read from temporary vectors and
+// Abner's loop icon; tests/render.rs draws the two exports and compares them.
+test('branching stroke networks trace every segment once and join where Figma does',()=>{
+  const root=require('./branching-reference.json');
+  const r=exportHierarchy([root]);assert.deepEqual(r.errors,[]);
+  assert.equal(r.code,fs.readFileSync(path.resolve(__dirname,'../examples/generated/branching.rs'),'utf8'));
+  const outlined=structuredClone(root);for(const n of outlined.children)n.variableWidthStrokeProperties={widthProfile:'WEDGE'};
+  const e=exportHierarchy([outlined]);assert.deepEqual(e.errors,[]);
+  assert.equal(e.code,fs.readFileSync(path.resolve(__dirname,'../examples/generated/branching_expected.rs'),'utf8'));
+  for(const n of root.children) {
+    const alone=exportHierarchy([n]);assert.deepEqual(alone.errors,[]);
+    const strokes=alone.code.slice(alone.code.indexOf('.stroke_paths('));
+    assert.equal((strokes.match(/\.(line|cubic)_to\(/g)||[]).length,n.vectorNetwork.segments.length,n.name);
+  }
+  const n=root.children[0];
+  for(const patch of [{strokeAlign:'INSIDE'},{dashPattern:[2,2]}]) {
+    const bad=exportHierarchy([{...n,...patch}]);assert.equal(bad.code,null);assert.match(bad.errors[0].message,/ranching/);
+  }
 });
 
 test('Figma dash and endpoint fixture exports independent caps and compiles', () => {
@@ -1258,4 +1278,49 @@ test('rotated groups in auto layout rotate their layers with them',()=>{
   assert.match(r.code,/Icon group[^\n]*\n[^\n]*\.rotation\(90\.0\)/);
   const body=sizes.map(({size,boxes})=>{const b=boxes[2].rect;const e=`[${[b[0],b[1]+24,24,24].map(f32)}]`;return `let boxes=selection_layout(Some([${size.map(f32)}])).unwrap();let actual=boxes[2];${near(e,'group')}let actual=boxes[3];${near(e,'icon')}`;}).join('\n');
   compileAndRun(r.code,body,'rotated-flow-group');
+});
+
+// Synthetic: a button with an icon slot, two labels of one name and a mixed run.
+function control() {
+  const auto={layoutMode:'HORIZONTAL',itemSpacing:4,layoutSizingHorizontal:'HUG',layoutSizingVertical:'FIXED',counterAxisAlignItems:'CENTER'};
+  const label=(id,characters,x)=>text({id,name:'#label',characters,relativeTransform:[[1,0,x],[0,1,4]],width:40,height:16,textAutoResize:'WIDTH_AND_HEIGHT',layoutSizingHorizontal:'HUG',layoutSizingVertical:'HUG'});
+  const glyph=node({id:'2:3',name:'Vector',type:'VECTOR',width:8,height:8,fillGeometry:[{windingRule:'NONZERO',data:'M0 0 L8 0 L8 8 Z'}],vectorPaths:[]});
+  const icon=node({id:'2:2',name:'#icon',type:'INSTANCE',width:16,height:16,relativeTransform:[[1,0,4],[0,1,4]],fills:[],layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED',clipsContent:true,children:[glyph]});
+  return node({id:'2:1',name:'Button',type:'FRAME',width:108,height:24,...auto,children:[icon,label('2:4','Save',24),label('2:5','As',68)]});
+}
+test('named boxes and app inputs: texts, icons and their defaults',()=>{
+  const plain=exportHierarchy([control()]);assert.deepEqual(plain.errors,[]);
+  assert.match(plain.code,/pub const ROOT: usize = 0;\n    pub const ICON: usize = 1;\n    pub const VECTOR: usize = 2;\n    pub const LABEL: usize = 3;\n    pub const LABEL_2: usize = 4;/);
+  assert.doesNotMatch(plain.code,/Inputs/);
+  const r=exportHierarchy([control()],'SRGB',new Map(),{inputs:true});assert.deepEqual(r.errors,[]);
+  assert.match(r.code,/Self \{ icon: None, label: "Save", label_2: "As" \}/);
+  assert.equal((r.code.match(/TextRun::new\(inputs\.label\)/g)||[]).length,1,'measured with the app’s words');
+  assert.equal((r.code.match(/Text::new\(inputs\.label,/g)||[]).length,1,'and drawn with them');
+  const still=exportHierarchy([text({name:'2nd type'})],'SRGB',new Map(),{inputs:true});assert.deepEqual(still.errors,[]);
+  assert.match(still.code,/draw_selection\(canvas: &mut Canvas, inputs: &Inputs, fonts/);assert.match(still.code,/pub _2nd_type: &'a str/);
+  assert.match(exportHierarchy([text({name:'Type'})],'SRGB',new Map(),{inputs:true}).code,/pub type_: &'a str/);
+  const none=exportHierarchy([node()],'SRGB',new Map(),{inputs:true});assert.equal(none.code,exportHierarchy([node()]).code);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'figleaf-inputs-'));
+  try {
+    execFileSync('rustc',['--edition=2024','--crate-name=figleaf','--crate-type=rlib',path.resolve(__dirname,'../src/lib.rs'),'-o',path.join(tmp,'libfigleaf.rlib')]);
+    // Words as wide as they are long, so the layout shows whose were measured.
+    fs.writeFileSync(path.join(tmp,'main.rs'),r.code+`
+struct Wide;
+impl figleaf::text::Backend for Wide {
+    fn raster(&mut self,_:&str,_:figleaf::text::Style,_:f32,_:f32)->Result<figleaf::text::Mask,figleaf::Error>{Err(figleaf::Error("measure only"))}
+    fn measure(&mut self,t:&str,_:figleaf::text::Style)->Result<figleaf::text::Metrics,figleaf::Error>{Ok(figleaf::text::Metrics{advance:t.chars().count() as f64*10.,ascent:10.,descent:2.,baseline:10.,glyphs:1,lines:1})}
+    fn measure_runs(&mut self,r:&[figleaf::text::TextRun])->Result<figleaf::text::Metrics,figleaf::Error>{Ok(figleaf::text::Metrics{advance:r.iter().map(|r|r.text.chars().count()).sum::<usize>() as f64*10.,ascent:10.,descent:2.,baseline:10.,glyphs:1,lines:1})}
+}
+fn main(){
+    let mut icon=Canvas::new();icon.shape(Shape::rect(Rect::new(0.,0.,16.,16.)));
+    let inputs=Inputs{label:"Save everything",icon:Some(&icon),..Default::default()};
+    let a=selection_layout([None,None],&Inputs::default(),[0],&mut Wide).unwrap();
+    let b=selection_layout([None,None],&inputs,[0],&mut Wide).unwrap();
+    assert!(b[node::LABEL].w>a[node::LABEL].w&&b[node::LABEL_2].w==a[node::LABEL_2].w);
+    let mut c=Canvas::new();draw_selection(&mut c,[None,None],&inputs,[0],&mut Wide).unwrap();
+    let placed=c.items().iter().filter_map(|i|match i{figleaf::paint::Item::Shape(s)=>Some(s),_=>None}).find(|s|s.rect.w==16.&&s.transform.point([0.,0.])==[b[node::ICON].x,b[node::ICON].y]&&!s.clips.is_empty());
+    assert!(placed.is_some());
+}`);
+    execFileSync('rustc',['--edition=2024',path.join(tmp,'main.rs'),'--extern',`figleaf=${path.join(tmp,'libfigleaf.rlib')}`,'-o',path.join(tmp,'main')]);execFileSync(path.join(tmp,'main'));
+  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });

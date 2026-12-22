@@ -6,6 +6,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
   let responsive = false;
   const measuredText = new Map(), baselineText = new Set();
   let maskIndex = 0, compositeIndex=0, unicodeText=false;
+  const rustWords=new Set('as async await box break const continue crate dyn else enum extern false final fn for gen if impl in let loop macro match mod move mut priv pub ref return self static struct super trait true try type typeof unsafe unsized use virtual where while yield abstract become do override'.split(' '));
   const latinChar=c=>{const p=c.codePointAt(0);return p>=0x20&&p<=0x7e||p>=0xa0&&p<=0xac||p>=0xae&&p<=0x24f||p>=0x2010&&p<=0x2027||p>=0x2030&&p<=0x205e||p>=0x20a0&&p<=0x20bf||p>=0x2100&&p<=0x22ff;};
   const supportedChar=c=>{const p=c.codePointAt(0);return p>=0x20&&!(p>=0x7f&&p<=0x9f)&&!(p>=0xd800&&p<=0xdfff)&&![0xad,0x61c,0x180e,0x20e3,0xfeff].includes(p)&&!(p>=0x200e&&p<=0x200f)&&!(p>=0x2029&&p<=0x202e)&&!(p>=0x2066&&p<=0x2069)&&!(p>=0xfff9&&p<=0xfffb)&&!(p>=0xfdd0&&p<=0xfdef)&&(p&0xffff)<0xfffe;};
   const imageNames=new Map(), patternNames=new Map(), patternStack=new Set();
@@ -31,6 +32,33 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     const cp = c.codePointAt(0);
     return cp < 32 || cp === 127 || cp === 0x2028 || cp === 0x2029 ? '\\u{' + cp.toString(16) + '}' : c;
   }).join('') + '"';
+  // A Rust name for a layer, from the last part of its Figma name.
+  const layerName = (value, fallback, taken) => {
+    let base = String(value).split('/').pop().replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || fallback;
+    if (/^\d/.test(base)) base = '_' + base;
+    if (rustWords.has(base)) base += '_';
+    let name = base;
+    for (let i = 2; taken.has(name); i++) name = `${base}_${i}`;
+    taken.add(name);
+    return name;
+  };
+  // What the host fills in (`resources.inputs`): each text's words and each
+  // icon, by layer name.
+  const inputs = [], inputNames = new Set();
+  const addInput = (n, path, kind, authored) => {
+    const name = layerName(n.name, kind, inputNames);
+    inputs.push({ name, kind, authored, path, width: n.width, height: n.height });
+    return name;
+  };
+  const paintless = n => ['fills', 'strokes', 'effects'].every(k => !Array.isArray(n[k]) || n[k].every(p => p.visible === false));
+  // An icon: an instance with no paint, layout or words of its own, only shapes.
+  const isIcon = n => {
+    const artwork = c => c.visible === false || (c.type !== 'TEXT' && c.type !== 'INSTANCE' && !c.isMask
+      && [c.fills, c.strokes].every(l => !Array.isArray(l) || l.every(p => !['IMAGE', 'PATTERN'].includes(p.type)))
+      && (c.children || []).every(artwork));
+    return n.type === 'INSTANCE' && !n.isMask && (n.layoutMode ?? 'NONE') === 'NONE' && paintless(n)
+      && (n.children || []).some(c => c.visible !== false) && n.children.every(artwork);
+  };
   const comment = value => String(value).replace(/[\r\n\u2028\u2029]/g, ' ');
   const rect = r => layoutRects.get(r) || `Rect::new(${r.map(number).join(', ')})`;
   const color = (c, opacity = 1) => array([c.r, c.g, c.b, (c.a ?? 1) * opacity]);
@@ -131,14 +159,21 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     return `vec![${paths.join(',\n        ')}]`;
   }
   const caps={NONE:'Butt',SQUARE:'Square',ROUND:'Round',ARROW_LINES:'ArrowLines',ARROW_EQUILATERAL:'ArrowEquilateral',TRIANGLE_FILLED:'TriangleFilled',DIAMOND_FILLED:'DiamondFilled',CIRCLE_FILLED:'CircleFilled'};
-  // Trace each non-branching network edge once. vectorPaths is incomplete for
-  // networks, so it is never used as a substitute for stroke centerlines.
+  // Trace each network edge once. vectorPaths is incomplete for networks, so
+  // it is never used as a substitute for stroke centerlines.
+  //
+  // Where three or more segments meet, Figma ends each one flat at the vertex,
+  // whatever the caps, and draws the stroke's join only across a gap wider
+  // than a half turn: the two segments beside that gap are one corner (at
+  // exactly a half turn, one straight line). So they
+  // continue as one path, and the others end there with butt caps.
   function strokeCode(n) {
     const network=n.vectorNetwork;
     if (!network || !Array.isArray(network.vertices) || !Array.isArray(network.segments)) throw Error('Stroke vector network is unavailable.');
     const {vertices,segments}=network;
     if (segments.length>4096 || vertices.length>4096) throw Error('Stroke network exceeds 4096 segments/vertices.');
-    const adjacency=vertices.map(()=>[]);
+    // Each segment has two ends: 2i at its start and 2i+1 at its end.
+    const ends=vertices.map(()=>[]);
     vertices.forEach(v=>{
       number(v.x);number(v.y);
       if (v.cornerRadius || n.cornerRadius) throw Error('Rounded vector vertices are unsupported.');
@@ -146,41 +181,71 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if (v.strokeJoin && v.strokeJoin!==n.strokeJoin) throw Error('Per-vertex stroke joins are unsupported.');
     });
     segments.forEach((e,i)=>{
-      for(const v of [e.start,e.end]) {
-        if (!Number.isInteger(v) || !adjacency[v]) throw Error('Invalid stroke network vertex.');
-        adjacency[v].push(i);
-      }
+      [e.start,e.end].forEach((v,side)=>{
+        if (!Number.isInteger(v) || !ends[v]) throw Error('Invalid stroke network vertex.');
+        ends[v].push(2*i+side);
+      });
       for(const t of [e.tangentStart,e.tangentEnd]) if(t){number(t.x);number(t.y);}
     });
-    if(adjacency.some(a=>a.length===0)) throw Error('Isolated stroke vertices are unsupported.');
-    if(adjacency.some(a=>a.length>2)) throw Error('Branching stroke networks are unsupported.');
+    if(ends.some(a=>a.length===0)) throw Error('Isolated stroke vertices are unsupported.');
+    if(ends.some(a=>a.length>2)) {
+      if(n.strokeAlign!=='CENTER') throw Error('Branching stroke networks require center-aligned strokes.');
+      if(n.dashPattern?.length) throw Error('Dashed branching stroke networks are unsupported.');
+    }
+    // An end seen from its own vertex: that vertex, the far one, and tangents.
+    const from=h=>{
+      const e=segments[h>>1],back=h&1,zero={x:0,y:0};
+      return back ? {at:e.end,to:e.start,ta:e.tangentEnd||zero,tb:e.tangentStart||zero}
+        : {at:e.start,to:e.end,ta:e.tangentStart||zero,tb:e.tangentEnd||zero};
+    };
+    const angle=h=>{
+      const {at,to,ta,tb}=from(h),a=vertices[at],b=vertices[to];
+      const d=[ta,{x:b.x+tb.x-a.x,y:b.y+tb.y-a.y},{x:b.x-a.x,y:b.y-a.y}].find(d=>Math.hypot(d.x,d.y)>1e-6);
+      if(!d) throw Error('Zero-length segments at a stroke branch are unsupported.');
+      return Math.atan2(d.y,d.x);
+    };
+    const partner=new Map();
+    for(const at of ends) {
+      if(at.length===2){partner.set(at[0],at[1]);partner.set(at[1],at[0]);}
+      if(at.length<3) continue;
+      const round=at.map(h=>[angle(h),h]).sort((a,b)=>a[0]-b[0]);
+      round.forEach(([a,h],i)=>{
+        const [b,k]=round[(i+1)%round.length],gap=b-a+(i+1===round.length?2*Math.PI:0);
+        if(gap>Math.PI-1e-6&&!partner.has(h)&&!partner.has(k)){partner.set(h,k);partner.set(k,h);}
+      });
+    }
     const used=new Set(),paths=[]; let commandCount=0;
-    const starts=[...vertices.keys()].sort((a,b)=>adjacency[a].length-adjacency[b].length);
-    for(const start of starts) {
-      if(!adjacency[start].some(e=>!used.has(e))) continue;
+    const trace=first=>{
+      const start=from(first).at;
       commandCount++;
-      let at=start,code=`VectorPath::new(WindingRule::NonZero).move_to(${array([vertices[start].x,vertices[start].y])})`;
-      while(true) {
-        const index=adjacency[at].find(e=>!used.has(e)); if(index===undefined) break;
+      let h=first,at=start,closed=false,code=`VectorPath::new(WindingRule::NonZero).move_to(${array([vertices[start].x,vertices[start].y])})`;
+      while(h!==undefined) {
         commandCount++;
-        used.add(index); const e=segments[index],forward=e.start===at,next=forward?e.end:e.start;
-        const a=vertices[at],b=vertices[next],ta=(forward?e.tangentStart:e.tangentEnd)||{x:0,y:0},tb=(forward?e.tangentEnd:e.tangentStart)||{x:0,y:0};
+        used.add(h>>1);
+        const {to,ta,tb}=from(h),a=vertices[at],b=vertices[to];
         code+=ta.x || ta.y || tb.x || tb.y
           ? `.cubic_to(${array([a.x+ta.x,a.y+ta.y])}, ${array([b.x+tb.x,b.y+tb.y])}, ${array([b.x,b.y])})`
           : `.line_to(${array([b.x,b.y])})`;
-        at=next; if(at===start){commandCount++;code+='.close()';break;}
+        at=to;h=partner.get(h^1);
+        if(h===first){commandCount++;code+='.close()';closed=true;break;}
       }
-      if(at!==start) {
-        const a=caps[vertices[start].strokeCap ?? n.strokeCap],b=caps[vertices[at].strokeCap ?? n.strokeCap];
+      if(!closed) {
+        const cap=v=>ends[v].length>1?'Butt':caps[vertices[v].strokeCap ?? n.strokeCap];
+        const a=cap(start),b=cap(at);
         if(!a || !b) throw Error('Missing or unsupported endpoint caps.');
         code+=`.start_cap(StrokeCap::${a}).end_cap(StrokeCap::${b})`;
       }
       paths.push(code);
-    }
+    };
+    // Paths with an end first, then the closed ones.
+    const starts=[...vertices.keys()].sort((a,b)=>ends[a].length-ends[b].length);
+    for(const v of starts) for(const h of ends[v]) if(!partner.has(h)&&!used.has(h>>1)) trace(h);
+    for(const v of starts) for(const h of ends[v]) if(!used.has(h>>1)) trace(h);
     if(commandCount>4096) throw Error('Stroke network exceeds 4096 commands.');
     if(paths.length>256) throw Error('Stroke network exceeds 256 contours.');
     return `vec![${paths.join(', ')}]`;
   }
+  const clipCode = c => `${c.paths ? `Clip::paths(${c.paths})` : `Clip::rounded_rect(${rect(c.rect)}, ${array(c.radii)})`}.transform(${matrix(c.transform)})`;
   let count = 0;
   // Operand paint is not drawn, but bound values still need verification and
   // provenance. Keep hierarchy limits even when resolved geometry is one item.
@@ -387,7 +452,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
           if(end!==text?.length)reject('Styled text ranges do not cover the text.');
         }
         const styles=segments?.length?segments:[n];
-        const generated=[], measureRuns=[];
+        const generated=[], measureRuns=[];let words=null;
         let paragraphSettings=null, inWord=false, transformedText='';
         for(const s of styles) {
           const paints=visible(s.fills||[]);
@@ -454,8 +519,9 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
           if(errors.length===before) {
             const key=JSON.stringify(s.fontName);let font=fonts.findIndex(f=>JSON.stringify(f)===key);
             if(font<0){font=fonts.length;fonts.push(s.fontName);}if(fonts.length>64)reject('More than 64 fonts are unsupported.');
-            generated.push(`${mixedRuns?'figleaf::text::TextRun':'Text'}::new(${string(mixedRuns?s.characters:text)}${mixedRuns?'':`, ${rect(box)}`}).font(fonts[${font}]).size(${number(s.fontSize)}, ${number(height)})${s.lineHeight?.unit==='AUTO'?'.auto_line_height()':''}.letter_spacing(${number(tracking)})${paints.length===1&&paints[0].type==='SOLID'?`.color(${color(paints[0].color,paints[0].opacity)})`:`.paints(vec![${paints.map(paintCode).join(', ')}])`}${paints.some(blended)?`.fill_blend_modes(vec![${paints.map(p=>`BlendMode::${blendModes[p.blendMode ?? 'NORMAL']}`).join(', ')}])`:''}${listCode}${featureCode}${s.textCase!=='ORIGINAL'?`.text_case(figleaf::text::TextCase::${cases[s.textCase]})`:''}${s.textDecoration!=='NONE'?`.text_decoration(figleaf::text::TextDecoration::${decorations[s.textDecoration]})`:''}${decorationCode}${spacing?`.paragraph_spacing(${number(spacing)})`:""}${indent?`.paragraph_indent(${number(indent)})`:""}`);
-            if(measuredText.has(n))measureRuns.push(`figleaf::text::TextRun::new(${string(mixedRuns?s.characters:text)}).font(fonts[${font}]).size(${number(s.fontSize)}, ${number(height)})${s.lineHeight?.unit==='AUTO'?'.auto_line_height()':''}.letter_spacing(${number(tracking)})${listCode}${featureCode}${s.textCase!=='ORIGINAL'?`.text_case(figleaf::text::TextCase::${cases[s.textCase]})`:''}${spacing?`.paragraph_spacing(${number(spacing)})`:''}${indent?`.paragraph_indent(${number(indent)})`:''}`);
+            if(!mixedRuns&&!words)words=resources.inputs&&text&&!patternStack.size?`inputs.${addInput(n,path,'text',text)}`:string(text);
+            generated.push(`${mixedRuns?'figleaf::text::TextRun':'Text'}::new(${mixedRuns?string(s.characters):words}${mixedRuns?'':`, ${rect(box)}`}).font(fonts[${font}]).size(${number(s.fontSize)}, ${number(height)})${s.lineHeight?.unit==='AUTO'?'.auto_line_height()':''}.letter_spacing(${number(tracking)})${paints.length===1&&paints[0].type==='SOLID'?`.color(${color(paints[0].color,paints[0].opacity)})`:`.paints(vec![${paints.map(paintCode).join(', ')}])`}${paints.some(blended)?`.fill_blend_modes(vec![${paints.map(p=>`BlendMode::${blendModes[p.blendMode ?? 'NORMAL']}`).join(', ')}])`:''}${listCode}${featureCode}${s.textCase!=='ORIGINAL'?`.text_case(figleaf::text::TextCase::${cases[s.textCase]})`:''}${s.textDecoration!=='NONE'?`.text_decoration(figleaf::text::TextDecoration::${decorations[s.textDecoration]})`:''}${decorationCode}${spacing?`.paragraph_spacing(${number(spacing)})`:""}${indent?`.paragraph_indent(${number(indent)})`:""}`);
+            if(measuredText.has(n))measureRuns.push(`figleaf::text::TextRun::new(${mixedRuns?string(s.characters):words}).font(fonts[${font}]).size(${number(s.fontSize)}, ${number(height)})${s.lineHeight?.unit==='AUTO'?'.auto_line_height()':''}.letter_spacing(${number(tracking)})${listCode}${featureCode}${s.textCase!=='ORIGINAL'?`.text_case(figleaf::text::TextCase::${cases[s.textCase]})`:''}${spacing?`.paragraph_spacing(${number(spacing)})`:''}${indent?`.paragraph_indent(${number(indent)})`:''}`);
 
           }
         }
@@ -528,7 +594,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         if(n.dashPattern?.length) expression+=`.dash_pattern(vec!${array(n.dashPattern)})`;
       }
       if (expression) expression += `.transform(${matrix(world)})`;
-      if (expression) for (const c of clip || []) expression += `.intersect_clip(${c.paths ? `Clip::paths(${c.paths})` : `Clip::rounded_rect(${rect(c.rect)}, ${array(c.radii)})`}.transform(${matrix(c.transform)}))`;
+      if (expression) for (const c of clip || []) expression += `.intersect_clip(${clipCode(c)})`;
       if (expression && errors.length === before) {
         for (const note of verifiedBindings.get(n) || []) lines.push(`    // Resolved binding: ${comment(note)}`);
         if (strokeNote) lines.push(`    // ${comment(strokeNote)} (resolved Figma outlines).`);
@@ -554,6 +620,9 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     if (n.type === 'BOOLEAN_OPERATION') for (const child of n.children || []) operands(child,path+' / '+child.name,depth+1);
     let children = n.type === 'BOOLEAN_OPERATION' ? [] : n.children || [];
     if (n.itemReverseZIndex) children = [...children].reverse();
+    // The host's icon goes where the design's is, at the icon's own size.
+    const moved = world[0][0]===1 && world[0][1]===0 && world[1][0]===0 && world[1][1]===1;
+    const artworkFrom = resources.inputs && !root && !patternStack.size && moved && isIcon(n) && errors.length===before ? lines.length : null;
     let active = null;
     const finishMask = () => {
       if (!active) return;
@@ -576,9 +645,17 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     }
     finishMask();
     if(deferredBorder)lines.push(deferredBorder);
+    if (artworkFrom !== null && errors.length === before) {
+      const artwork = lines.splice(artworkFrom), i = layoutNodes.get(n);
+      const at = i === undefined ? array([world[0][2], world[1][2]]) : `[boxes[${i}].x, boxes[${i}].y]`;
+      lines.push(`    if let Some(icon) = inputs.${addInput(n, path, 'icon')} {`, ...(childClip?.length ? [
+        '        let mut placed = Canvas::new();', `        placed.append_at(icon.clone(), ${at});`,
+        ...childClip.map(c => `        placed.intersect_clip(${clipCode(c)});`), `        ${target}.append_at(placed, [0.0, 0.0]);`,
+      ] : [`        ${target}.append_at(icon.clone(), ${at});`]), '    } else {', ...artwork.map(l => '    ' + l), '    }');
+    }
     if(scope){try {
       let expression=`Composite::new(${scope.name}).opacity(${number(asMask?1:(n.opacity??1))}).blend_mode(BlendMode::${scope.mode}).effect_transform(${matrix(world)})`;
-      for(const c of scope.clips)expression+=`.intersect_clip(${c.paths ? `Clip::paths(${c.paths})` : `Clip::rounded_rect(${rect(c.rect)}, ${array(c.radii)})`}.transform(${matrix(c.transform)}))`;
+      for(const c of scope.clips)expression+=`.intersect_clip(${clipCode(c)})`;
       const shadows=scope.effects.filter(e=>['DROP_SHADOW','INNER_SHADOW'].includes(e.type));
       for(const e of shadows)expression+=`.shadow(${shadowCode(e)})`;
       if(shadows.some(blended))expression+=`.shadow_blend_modes(vec![${shadows.map(e=>`BlendMode::${blendModes[e.blendMode??'NORMAL']}`).join(', ')}])`;
@@ -736,6 +813,12 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
   if(compositeIndex>128)fail(selection[0],selection[0].name,'Hierarchy exceeds 128 composite scopes.');
   if (maskIndex > 32) fail(selection[0],selection[0].name,'Hierarchy exceeds 32 mask scopes.');
   if (errors.length) return { code: null, errors };
+  const wordsMeasured = inputs.length > 0 && [...measuredText.values()].some(code => code.includes('::new(inputs.'));
+  if (wordsMeasured) {
+    const call = lines.indexOf('    let boxes = selection_layout(size, fonts, backend)?;');
+    lines[call] = '    let boxes = selection_layout(size, inputs, fonts, backend)?;';
+  }
+  const nodeNames = new Set();
   const preamble = [
     responsive ? '// Generated by figleaf. Responsive auto layout; host owns state and resizing.' : '// Generated by figleaf. Current dimensions and resolved values; no responsive layout or interactions.',
     responsive ? '// Root placement is omitted; solved bounds and clips are root-relative.' : '// Root placement is omitted; its rotation/scale and all descendant transforms are preserved.',
@@ -745,10 +828,22 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     ...fonts.map((f,i) => `// fonts[${i}]: ${comment(f.family)} / ${comment(f.style)}`),
     '#[allow(unused_imports)]',
     'use figleaf::{Canvas, Rect, Shape, Text, Shadow, StrokeAlign, Gradient, LinearGradient, VectorPath, WindingRule, Transform, StrokeCap, StrokeJoin, ArcData, Clip, Mask, MaskType, Paint, Image, ImagePaint, ImageScaleMode, Pattern, TileType, PatternAlignment, Composite, BlendMode};',
+    ...(inputs.length ? [
+      '/// What the app fills in. `Default` is the design\u2019s own words and icons.',
+      '#[derive(Clone, Copy, Debug)]', "pub struct Inputs<'a> {",
+      ...inputs.flatMap(i => i.kind === 'icon'
+        ? [`    /// ${comment(i.path)}: drawn from its own origin, ${number(i.width)} by ${number(i.height)}. None draws the design\u2019s.`, `    pub ${i.name}: Option<&'a Canvas>,`]
+        : [`    /// ${comment(i.path)}`, `    pub ${i.name}: &'a str,`]),
+      '}', "impl Default for Inputs<'_> {", '    fn default() -> Self {',
+      `        Self { ${inputs.map(i => `${i.name}: ${i.kind === 'icon' ? 'None' : string(i.authored)}`).join(', ')} }`, '    }', '}',
+    ] : []),
     ...(responsive ? [
       'use figleaf::layout::{Node, Sizing, Tree, Align as LayoutAlign};',
+      '/// Which box of `selection_layout` is which layer.',
+      'pub mod node {', '    #![allow(dead_code)]',
+      ...[...layoutNodes].map(([n, i]) => `    pub const ${layerName(i ? n.name : 'root', 'layer', nodeNames).toUpperCase()}: usize = ${i};`), '}',
       measuredText.size ? '// Each root axis: None uses authored/hug sizing; Some(value) supplies its size, clamped to min/max.' : '// None uses authored/hug root sizing. Some(size) supplies a root size, clamped to min/max.',
-      `pub fn selection_layout(size: ${measuredText.size?'[Option<f32>; 2]':'Option<[f32; 2]>'}${measuredText.size?`, fonts: [usize; ${fonts.length}], backend: &mut dyn figleaf::text::Backend`:''}) -> Result<[Rect; ${layoutNodes.size}], figleaf::Error> {`,
+      `pub fn selection_layout(size: ${measuredText.size?'[Option<f32>; 2]':'Option<[f32; 2]>'}${wordsMeasured?', inputs: &Inputs':''}${measuredText.size?`, fonts: [usize; ${fonts.length}], backend: &mut dyn figleaf::text::Backend`:''}) -> Result<[Rect; ${layoutNodes.size}], figleaf::Error> {`,
       ...layoutLines.map(line=>layoutNodes.size===1?line.replace('let mut tree =', 'let tree ='):line),
       ...(measuredText.size ? [
         ...[...measuredText].map(([n,expr])=>`    let text_${layoutNodes.get(n)} = ${expr};`),
@@ -763,7 +858,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       ]),
       `    Ok([${[...layoutNodes.values()].map(i=>groupBounds.has(i)?`group_${i}`:`solved[node_${i}]`).join(', ')}])`, '}',
     ] : []),
-    '', `pub fn draw_selection(canvas: &mut Canvas${responsive?`, size: ${measuredText.size?'[Option<f32>; 2]':'Option<[f32; 2]>'}`:''}${fonts.length ? `, fonts: [usize; ${fonts.length}]` : ''}${measuredText.size?', backend: &mut dyn figleaf::text::Backend':''})${responsive?' -> Result<(), figleaf::Error>':''} {`,
+    '', `pub fn draw_selection(canvas: &mut Canvas${responsive?`, size: ${measuredText.size?'[Option<f32>; 2]':'Option<[f32; 2]>'}`:''}${inputs.length?', inputs: &Inputs':''}${fonts.length ? `, fonts: [usize; ${fonts.length}]` : ''}${measuredText.size?', backend: &mut dyn figleaf::text::Backend':''})${responsive?' -> Result<(), figleaf::Error>':''} {`,
   ];
   return { code: [...preamble, ...lines, ...(responsive?['    Ok(())']:[]), '}',''].join('\n'), errors: [], fonts, nodeCount: count };
 }

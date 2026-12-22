@@ -69,14 +69,41 @@ Generated code targets figleaf's supported semantics, not pixel identity.
 Existing antialiasing, shadow, text, and sRGB-target blending differences remain.
 Use an encoded-sRGB `Rgba8Unorm`/`Bgra8Unorm` target for the examples' blending.
 
+## Texts and icons the app sets
+
+`export --inputs`, or the checkbox beside Copy code, adds an `Inputs` struct
+that `draw_selection` takes, and `selection_layout` too when it measures text:
+
+- Every visible text of one style is a `&str` field; its `Default` is the
+  design's words. A text with several styles keeps the design's words.
+- Every icon is an `Option<&Canvas>` field, drawn at the icon's box and inside
+  the clips around it; `None` draws the design's icon. An icon is an instance
+  with no paint, layout or text of its own, holding only shapes. The canvas is
+  drawn from its own origin at the size named in the field's comment.
+
+Fields are named after the last part of the layer's name (`#label` is `label`,
+`icon/loop` is `loop_`), with `_2`, `_3` for repeats, in drawing order. So a
+rename in Figma is a compile error in the app, not a wrong label. The names of
+boxes in `node` follow the same rule, with the selection itself as `ROOT`.
+Pattern sources never become inputs.
+
 ## Path strokes
 
 Solid vector and line strokes export butt/square/round caps, miter/bevel/round
 joins, SVG miter limits, and inside/center/outside alignment. Open contours are
-centered. The exporter traces the original non-branching vector network instead
+centered. The exporter traces the original vector network instead
 of treating resolved fill boundaries as stroke centerlines. Curves stay curves;
-no outlined-stroke or raster fallback is used. Branches, isolated vertices,
-per-vertex joins and rounded vertices still produce errors.
+no outlined-stroke or raster fallback is used.
+
+Where three or more segments meet, Figma ends each one flat at the vertex and
+draws the join only across a gap wider than a half turn. The exporter does the
+same: the two segments beside such a gap continue as one path, the others end
+there with butt caps. `branching-reference.json` holds five shapes with four
+cap/join pairs and Abner's loop icon, each with the outline Figma resolved;
+`examples/branching.rs` draws the two side by side
+(`docs/branching-compare.png`). Branches need a centered,
+undashed stroke. Isolated vertices, per-vertex joins and rounded vertices still
+produce errors.
 The saved stroke fixture exports and compiles to Rust and was rendered beside
 its Figma export; see `examples/path_strokes.rs` and `docs/path-strokes-compare.png`.
 
@@ -122,7 +149,10 @@ node plugin/cli.js request <node-id> [part]   # the code for one use_figma call
 node plugin/cli.js join <part.json>...        # parts -> one snapshot (stdout)
 node plugin/cli.js export <snapshot.json>     # snapshot -> Rust (stdout)
 node plugin/cli.js export --host-fonts <snapshot.json>
+node plugin/cli.js export --inputs <snapshot.json>
 ```
+
+`--inputs` is described under "Texts and icons the app sets" below.
 
 Figma behind the MCP server usually lacks the designer's fonts (SF Pro on a
 Mac) and marks such text "missing font", which the exporter refuses. The Rust

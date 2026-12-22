@@ -169,8 +169,9 @@ within one stroke are unioned before applying opacity. Fill and stroke remain
 separate paints. `stroke_paths(paths)` supplies independent centerlines for a
 network whose resolved filled regions differ from its stroked edges.
 
-The plugin traces non-branching vector networks exactly once and exports native
-stroke calls, including curved segments. Branches, isolated network vertices,
+The plugin traces vector networks exactly once and exports native stroke calls,
+including curved segments and centered, undashed branches (plugin/README.md,
+"Path strokes"). Isolated network vertices,
 per-vertex join overrides and rounded vector vertices
 remain hard errors in the native centerline export. Resolved styled outlines and
 path shadows are supported as described below.
@@ -207,7 +208,7 @@ transforms; triangle shafts are shortened, and decorations are unioned with the
 stroke before opacity. Closed contours have joins instead of decorations.
 
 The plugin emits these calls, including different caps at a vector's two ends.
-Unsupported/missing endpoint styles, mixed joins and branching networks
+Unsupported/missing endpoint styles, mixed joins and dashed branching networks
 still fail closed in native centerline export. A decorated zero-length path reports that it has no
 tangent. Patterns allow at most 32 finite, nonnegative entries; dash subdivision
 and stroke outlines retain explicit command, region, edge and GPU work limits.
@@ -855,6 +856,7 @@ Selections containing auto layout now generate `selection_layout(size)` and
 `draw_selection(canvas, size, ..) -> Result<(), figleaf::Error>`. Pass
 `Some([width, height])` to resize the root or `None` for authored/hug root sizing.
 Layout is solved before drawing, so invalid sizes leave the caller's canvas intact.
+`node` names the boxes `selection_layout` returns after their layers.
 The host still owns resize events, state and render passes; no scene runtime or
 new dependencies are introduced.
 
