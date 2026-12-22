@@ -96,6 +96,17 @@ fn lin(c:vec3f)->vec3f{return select(pow((c+0.055)/1.055,vec3f(2.4)),c/12.92,c<=
     }
     if(op==6u){let coverage=textureLoad(silhouette,vec2i(p.xy),0).a;return select(s*coverage,mix(b,s,coverage),params.op.y>0.5);}
     if(op==7u){let m=textureLoad(silhouette,vec2i(p.xy),0);let coverage=select(m.a,sqrt(dot(m.rgb*m.rgb,vec3f(0.299,0.587,0.114))),params.op.y>0.5)*params.op.z;return mix(b,s,coverage);}
+    return s;
+}
+// Presents a finished scope over its own pixels: `bounds` is the region of the
+// host's target it was drawn for and `direction.xy` that target's size.
+@vertex fn vs_present(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
+    let corners=array<vec2f,6>(vec2f(0,0),vec2f(1,0),vec2f(1,1),vec2f(0,0),vec2f(1,1),vec2f(0,1));
+    let p=(params.bounds.xy+params.bounds.zw*corners[i])/params.direction.xy;
+    return vec4f(p.x*2.0-1.0,1.0-p.y*2.0,0,1);
+}
+@fragment fn fs_present(@builtin(position) p:vec4f)->@location(0) vec4f {
+    let s=textureLoad(source,vec2i(p.xy-params.bounds.xy),0);
     // Present an encoded-sRGB premultiplied image into a host target that
     // blends in linear light (premultiplied blending). Figma would show
     // s.rgb + (1-s.a)*ground in encoded values; the colour and alpha here give

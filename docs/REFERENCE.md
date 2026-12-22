@@ -485,6 +485,8 @@ filtering is approximate.
 Cached scopes upload nothing when unchanged. Invalid scopes report a problem
 and draw no partial content. Limits: eight nesting levels, 128 composite scopes (including paint scopes),
 64 million intermediate pixels, 256 million filter samples, and device limits.
+Both budgets count only the target pixels the root composite paints or its
+effects reach, so a small group costs the same in a window of any size.
 Shadow spread is limited to 32 physical pixels and the blur kernel to a
 128-pixel radius, after the effect transform and render scale.
 

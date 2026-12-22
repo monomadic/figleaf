@@ -134,7 +134,8 @@ blend mode.
      (`src/text.rs`) is unused without `text-coretext`. Fix it and add that
      feature combination to the checks in AGENTS.md and to CI.
    - Cold `Renderer::new` takes about 300–350 ms, mostly pipeline creation.
-   - Scope textures are the full target size even for a small composite or mask.
+   - Mask textures are the full target size even for a small mask. (Composites
+     take only the area they reach since 2026-12-23.)
    - Text has no glyph atlas; time changing text before deciding on one.
    - Vector coverage is recomputed per fragment every frame.
 

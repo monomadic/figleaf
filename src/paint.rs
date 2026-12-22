@@ -1571,7 +1571,7 @@ impl Canvas {
     /// Composes a translation onto every item's local-to-canvas transform and
     /// onto each clip's own transform, which is how every kind of item places
     /// itself.
-    fn translate(&mut self, by: [f32; 2]) {
+    pub(crate) fn translate(&mut self, by: [f32; 2]) {
         let moved = Transform::translation(by[0], by[1]);
         let clip = |c: &mut crate::Clip| c.transform = moved.compose(c.transform);
         for item in &mut self.items {

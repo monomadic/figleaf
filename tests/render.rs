@@ -2204,6 +2204,80 @@ fn isolated_and_pass_through_blends_and_masks_use_the_enclosing_backdrop() {
     assert_eq!(image.pixel(20, 20), [128, 0, 0, 255]);
     assert_eq!(image.pixel(70, 20), RED);
 }
+/// A group with shadows, or with a layer blur, about `at` and at an angle; `corners` also puts a dot in two corners of `size`.
+fn effects_group(at: f32, corners: Option<f32>, blur: Option<f32>) -> Canvas {
+    use figleaf::{Composite, Transform};
+    let (sin, cos) = 30f32.to_radians().sin_cos();
+    let turned = Transform::new([[cos, -sin, at], [sin, cos, at]]);
+    let mut content = Canvas::new();
+    for x in [-20., 4.] {
+        content.shape(
+            Shape::rect(Rect::new(x, -12., 16., 24.))
+                .fill(hexa(0x3366ffcc))
+                .transform(turned),
+        );
+    }
+    if let Some(size) = corners {
+        for p in [0., size - 1.] {
+            content.shape(Shape::rect(Rect::new(p, p, 1., 1.)).fill(hex(0)));
+        }
+    }
+    let group = Composite::new(content).effect_transform(turned);
+    let group = match blur {
+        // Alone: a shadow's own margin would hide a blur cut short.
+        Some(radius) => group.layer_blur(radius),
+        None => group
+            .shadow(
+                Shadow::drop(hex(0xff0000), [14., -6.], 12.)
+                    .spread(4.)
+                    .show_behind(),
+            )
+            .shadow(Shadow::inner(hex(0x00ff00), [2., 3.], 6.)),
+    };
+    let mut c = Canvas::new();
+    c.composite(group);
+    c
+}
+#[test]
+fn a_composite_is_worked_on_only_where_it_paints_and_loses_nothing_by_it() {
+    let gpu = Gpu::new();
+    for scale in [1., 1.5, 2.] {
+        for blur in [None, Some(8.)] {
+            // The dots make the whole target the group's own area.
+            let [near, whole] = [None, Some(240.)].map(|corners| {
+                let mut renderer = Renderer::new(&gpu.device, gpu.format);
+                let c = effects_group(120., corners, blur);
+                let px = (240. * scale) as u32;
+                let image = gpu.render(&mut renderer, &c, [px; 2], scale, [0.; 4], &mut NoText);
+                assert!(renderer.problems().is_empty());
+                image
+            });
+            let [lo, hi] = [50., 190.].map(|v: f32| (v * scale) as u32);
+            assert!((lo..hi).any(|x| near.pixel(x, (120. * scale) as u32) != CLEAR));
+            for (x, y) in (lo..hi).flat_map(|y| (lo..hi).map(move |x| (x, y))) {
+                let [a, b] = [near.pixel(x, y), whole.pixel(x, y)];
+                // One level: smaller coordinates round differently in f32.
+                assert!(
+                    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1),
+                    "{a:?} is not {b:?} at {x},{y}, scale {scale}, blur {blur:?}"
+                );
+            }
+        }
+    }
+}
+#[test]
+fn a_small_shadowed_group_draws_in_a_window_of_any_size() {
+    let gpu = Gpu::new();
+    let c = effects_group(120., None, None);
+    let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    let small = gpu.render(&mut renderer, &c, [480, 480], 2., [0.; 4], &mut NoText);
+    let large = gpu.render(&mut renderer, &c, [5120, 2880], 2., [0.; 4], &mut NoText);
+    assert!(renderer.problems().is_empty());
+    for (x, y) in (0..480).flat_map(|y| (0..480).map(move |x| (x, y))) {
+        assert_eq!(small.pixel(x, y), large.pixel(x, y));
+    }
+    assert_eq!(large.pixel(2560, 1440), CLEAR);
+}
 #[test]
 fn composite_shadows_preserve_holes_clips_and_failed_input_cache() {
     use figleaf::{BlendMode, Clip, Composite};
