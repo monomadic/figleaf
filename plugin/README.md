@@ -466,7 +466,9 @@ generated-code compilation are fixture evidence, not live development-plugin UI 
 
 Nested horizontal/vertical stacks export ordinary `layout::Tree` calls: fixed,
 hug and fill axes, min/max, padding, nonnegative gaps, alignment and constrained
-absolute children. Plain frames apply their children's resize constraints. Hidden layers do not
+absolute children. Plain frames apply their children's resize constraints. A selected frame
+with no visible layers takes a size too, unless it is rotated or has smoothed corners or a
+brush/variable-width stroke, whose geometry Figma resolved at the authored size. Hidden layers do not
 participate. Draw calls use solved bounds and translations, including clips;
 layout errors return before appending paint. The plugin still only displays code.
 

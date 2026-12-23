@@ -674,6 +674,15 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     if(depth>128)throw Error('Hierarchy exceeds 128 levels.');
     return (n.layoutMode && n.layoutMode!=='NONE') || (depth>0 && n.constraints && [n.constraints.horizontal,n.constraints.vertical].some(c=>c!=='MIN')) || (n.children||[]).some(c=>hasLayout(c,depth+1));
   }
+  // A selected frame with nothing visible in it is a surface the app sizes: it
+  // solves too. Not where its look was resolved at the authored size (smoothed
+  // corners, brush strokes) or its own rotation counts; those stay fixed.
+  function isSurface(n) {
+    const t=n.relativeTransform, profile=n.variableWidthStrokeProperties?.widthProfile, stroke=n.complexStrokeProperties?.type;
+    return n.visible!==false && ['FRAME','SLOT','COMPONENT','INSTANCE'].includes(n.type) && !(n.children||[]).some(c=>c.visible!==false)
+      && t?.[0]?.[0]===1 && t[0][1]===0 && t[1]?.[0]===0 && t[1][1]===1
+      && !(n.cornerSmoothing>0) && (!profile||profile==='UNIFORM') && (!stroke||stroke==='BASIC');
+  }
   // `parentResizes`: whether the parent's solved size can differ from its
   // authored one. A stretch/scale constraint only resizes a child when it can.
   // `attach`: the tree node a child is added to and `inverse`, which takes a
@@ -802,7 +811,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if(n.type!=='BOOLEAN_OPERATION')for(const child of n.children||[])layoutNode(child,n,path+' / '+child.name,depth+1,baselineScope,n.type==='GROUP'?false:resizes,n.type==='GROUP'?{node:n,inverse:inverse(t),fixed:true}:{node:n,inverse:identity});
     } catch(e){fail(n,path,e.message);}
   }
-  try {responsive=!!hasLayout(selection[0]);if(responsive)layoutNode(selection[0],null,selection[0].name);}catch(e){fail(selection[0],selection[0].name,e.message);}
+  try {responsive=!!hasLayout(selection[0])||isSurface(selection[0]);if(responsive)layoutNode(selection[0],null,selection[0].name);}catch(e){fail(selection[0],selection[0].name,e.message);}
   if(responsive)lines.push(`    let boxes = selection_layout(size${measuredText.size?', fonts, backend':''})?;`);
   const compositeRoot=needsComposite(selection[0]);
   if(compositeRoot)lines.push('    let mut selection_content = Canvas::new();');
@@ -838,7 +847,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       `        Self { ${inputs.map(i => `${i.name}: ${i.kind === 'icon' ? 'None' : string(i.authored)}`).join(', ')} }`, '    }', '}',
     ] : []),
     ...(responsive ? [
-      'use figleaf::layout::{Node, Sizing, Tree, Align as LayoutAlign};',
+      `use figleaf::layout::{Node, Sizing, Tree${layoutLines.some(l=>l.includes('LayoutAlign::'))?', Align as LayoutAlign':''}};`,
       '/// Which box of `selection_layout` is which layer.',
       'pub mod node {', '    #![allow(dead_code)]',
       ...[...layoutNodes].map(([n, i]) => `    pub const ${layerName(i ? n.name : 'root', 'layer', nodeNames).toUpperCase()}: usize = ${i};`), '}',

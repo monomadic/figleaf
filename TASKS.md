@@ -6,6 +6,10 @@ changes priorities. Extend the library/renderer and plugin together where applic
 Completed implementation notes and comparisons are in the
 [progress archive](docs/progress-archive.md); dated claims there are historical.
 
+Empty frames take a size (2026-12-23): a selected frame with nothing visible in
+it exports `selection_layout` and a `size` like any other, instead of its
+authored size only. Tests synthetic. Found on Abner's timeline.
+
 Inputs, names and branches (2026-12-23): `export --inputs` lets the app pass
 each text and icon, `node` names the solved boxes, and strokes whose segments
 branch export as centerlines. The branch rule was read from outlines Figma

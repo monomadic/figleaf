@@ -1324,3 +1324,28 @@ fn main(){
     execFileSync('rustc',['--edition=2024',path.join(tmp,'main.rs'),'--extern',`figleaf=${path.join(tmp,'libfigleaf.rlib')}`,'-o',path.join(tmp,'main')]);execFileSync(path.join(tmp,'main'));
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });
+
+// Synthetic. Found on Abner's timeline: a clip's ground, its waveform left out.
+test('an empty frame solves at the size it is given',()=>{
+  const round={topLeftRadius:6,topRightRadius:6,bottomLeftRadius:6,bottomRightRadius:6};
+  const frame=props=>node({type:'COMPONENT',name:'Ground',layoutMode:'NONE',strokes:[solid],strokeWeight:2,strokeAlign:'INSIDE',relativeTransform:[[1,0,20],[0,1,20]],...round,...props});
+  for(const children of [undefined,[],[node({visible:false})]]) {
+    const r=exportHierarchy([frame({children})]);
+    assert.deepEqual(r.errors,[]);
+    assert.match(r.code,/draw_selection\(canvas: &mut Canvas, size: Option<\[f32; 2\]>\) -> Result/);
+    assert.match(r.code,/pub const ROOT: usize = 0;/);
+  }
+  compileAndRun('#![deny(warnings)]\n'+exportHierarchy([frame({minWidth:12})]).code,`
+    assert_eq!(selection_layout(None).unwrap(),[Rect::new(0.,0.,100.,40.)]);
+    assert_eq!(selection_layout(Some([250.,30.])).unwrap(),[Rect::new(0.,0.,250.,30.)]);
+    assert_eq!(selection_layout(Some([5.,30.])).unwrap(),[Rect::new(0.,0.,12.,30.)]);
+    let mut c=Canvas::new();draw_selection(&mut c,Some([250.,30.])).unwrap();
+    let figleaf::paint::Item::Shape(s)=&c.items()[0] else {panic!()};
+    assert_eq!((c.items().len(),s.rect,s.radii),(1,Rect::new(0.,0.,250.,30.),[6.;4]));`,'surface');
+  // What was resolved at the authored size, or placed by its own rotation, keeps it.
+  for(const fixed of [node(),frame({relativeTransform:[[0,-1,0],[1,0,0]]}),frame({children:[node()]})]) {
+    const r=exportHierarchy([fixed]);
+    assert.deepEqual(r.errors,[]);
+    assert.match(r.code,/draw_selection\(canvas: &mut Canvas\) \{/);
+  }
+});
