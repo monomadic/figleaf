@@ -57,11 +57,23 @@ Emit each icon's artwork as its own public function and make the input required.
 
 Abner's `scripts/one-window-controls.py` reads the emitted drawing statements to build its `ITEMS` table. Any change to statement shapes breaks it. The exporter should return which node became which item, and each item's opacity, so the host stops reading generated Rust. This is worth doing whatever happens to the flag.
 
+That mapping has to say what an icon slot is, because a slot's item count belongs to the host. `Canvas::append_at` adds every item on the canvas it is given: none for an empty canvas, one for a single shape, many for artwork. A flat table of item indices is right only when each icon canvas holds exactly one item. Abner's `ITEMS` is built on that assumption ("given every icon"), which is why its `art` helper passes an unpainted rectangle for an empty slot and not an empty canvas. An empty canvas would shift every later index by one, silently.
+
+So the mapping should be a list in paint order with two kinds of entry:
+
+- a drawn layer: its node, always one item;
+- an icon slot: its node and its input's name, as many items as the canvas passed for it.
+
+A host then either keeps every icon canvas to one item and reads the list as a flat table, as Abner does, or adds up `items().len()` of the canvases it passes to find where later entries start. The generated documentation for an icon input should say that a blank icon is one unpainted shape for a host that uses the mapping, and may be an empty canvas otherwise. An icon inside a clipping frame goes through a canvas of its own first and counts the same.
+
+Abner's script also stops on two shapes it cannot name: a mask, and a group drawn beside other items. The mapping should cover them or name them as not covered, not leave them out.
+
 ### Checking it
 
 - Exporter tests for an icon input, an icon inside a clip, a module with text inputs only, and unchanged output without the flag. These are synthetic.
 - One equivalence test: draw with the old fallback artwork passed in as the icon and compare with the current export's output for `None`.
-- Regenerate Abner's controls and look at them in the app, including a blank icon (an empty canvas) and a label set late.
+- Regenerate Abner's controls and look at them in the app, including a blank icon and a label set late.
+- A mapping test with icon canvases of no items, one item and several, checking that the entries after each slot still name the right nodes.
 - The linked build, before and after.
 
 ### Host work, not part of this change
