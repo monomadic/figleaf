@@ -227,3 +227,16 @@ test('subtree cuts one node out of a snapshot as its own snapshot', async () => 
   assert.ok((await exportSnapshot(own, { hostFonts: true })).code);
   assert.throws(() => subtreeSnapshot(snapshot, '0:0'), /No node 0:0/);
 });
+
+test('module export separates shared imports and reports item ownership',()=>{
+  const cli = (...args) => execFileSync(process.execPath, [path.join(__dirname,'cli.js'), 'export',
+    ...args, path.join(__dirname,'live-wire-snapshot.json')], {encoding:'utf8'});
+  const a=JSON.parse(cli('--compact','--host-icons','--host-fonts','--json','--module-body'));
+  assert.match(a.imports,/use figleaf::layout/);
+  assert.match(a.code,/use super::\*;/);
+  assert.match(a.code,/pub fn draw_with_layout/);
+  assert.doesNotMatch(a.code,/pub fn draw_selection/);
+  assert.ok(a.items.length && a.items.every(i=>i.node<a.nodeIds.length));
+  assert.equal(a.nodeIds.length,a.opacity.length);
+  assert.equal(JSON.parse(cli('--host-fonts','--inputs','--json')).code,cli('--host-fonts','--inputs'));
+});

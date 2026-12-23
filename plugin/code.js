@@ -27,7 +27,7 @@ figma.ui.onmessage = async message => {
   if (message.type === 'generate') {
     const started = revision, request = ++generation;
     const selection = [...figma.currentPage.selection];
-    const result = await exportWithAssets(selection, figma.root.documentColorProfile, figma, decodeImage, { inputs: message.inputs === true });
+    const result = await exportWithAssets(selection, figma.root.documentColorProfile, figma, decodeImage, { inputs: message.inputs === true, hostIcons: message.hostIcons === true, compact: message.compact === true });
     if (started !== revision || request !== generation) return;
     figma.ui.postMessage({ type: 'result', revision: started, ...result });
   }

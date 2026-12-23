@@ -1,10 +1,59 @@
-# Smaller figleaf exports
+# Smaller Figleaf exports
 
-**Proposal, not yet a task.** Let an export leave out the design's own icon artwork when the app supplies every icon. On Abner's one-window controls that artwork is 70,818 of 383,530 bytes of generated Rust (18%), and removing it is the only change measured here that shrinks compiled output. Sharing code between variants of a component shortens the source by 11% and leaves the compiled output unchanged; it is not recommended.
+Abner’s one-window controls now use [compact exports and host icons](../plugin/README.md#compact-exports). Regenerating the 65 controls reduced Rust source by **34.3%**. Rebuilding the 63 controls in the layout test took **49.7% less time**. Cache hits took about the same time. Variant sharing remains deferred.
 
-This document measures length only. Nothing here measures how easy the output is to read, compile time, or the size of a linked app.
+## Implemented measurements
 
-## Measurements
+Abner `97ff979` before and `734e082` after, Figleaf based on `2d05689` with the changes in this revision. Apple Silicon macOS, rustc 1.98.1. The source column counts only `src/app/controls.rs`. Both versions use the same 83,401-byte compressed Figma snapshots.
+
+| Build | Generated lines | Source bytes | Without full-line comments | Stripped executable bytes | Mach-O __text bytes |
+|---|---:|---:|---:|---:|---:|
+| Original | 5,282 | 383,530 | 339,937 | 30,458,312 | 17,591,016 |
+| Shared fonts only | 5,282 | 383,530 | 339,937 | 29,913,440 | 17,587,356 |
+| Shared fonts and compact controls | 3,894 | 251,950 | 211,445 | 29,830,656 | 17,529,960 |
+
+The linked reduction was **627,656 bytes (2.06%)**. The fonts-only build saved 544,872 bytes. The control changes saved a further **82,784 bytes** with the same font storage. Binary alignment and compiler decisions affect those differences. Searching for each full font payload confirmed that the original contained two copies each of JetBrains Mono Medium and Regular, versus one each in both updated builds. The duplicate payload alone was 540,540 bytes. The instruction section is only one part of the executable.
+
+The original and repeat baseline were built in the same disposable Abner directory during the initial investigation. Both had the same file size and instruction section size. I used that directory again for the implemented and fonts-only builds, with the original Cargo release profile and sibling Figleaf dependency. Source archives had no Git metadata. The fonts-only build used the updated library with the original generated controls and adapter. Measurements used the following commands for each build.
+
+```sh
+cargo build --offline --locked --release --bin abner
+strip -o abner.stripped target/release/abner
+wc -lc src/app/controls.rs
+wc -c abner.stripped
+size -m abner.stripped
+```
+
+Regenerating with `python3 scripts/one-window-controls.py` produced identical output on repeat, SHA-256 `8ee812e6b2a334962bb308658fb1459bb0c168bd60d206bce95673503efe035d`. All 65 item tables and 65 opacity tables matched the original.
+
+### Layout time and equivalence
+
+A separate optimized harness compiled both adapters and generated modules into the same process. It used Abner’s CoreText backend and the 63 cases from `every_exported_control_solves_at_its_size_in_figma`. Solved rectangles, complete Figleaf canvases, item mappings and opacity vectors compared equal case by case. This checks drawing commands, not rendered pixels or all possible labels and sizes.
+
+| Time per 63-control batch | Original median (range) | Updated median (range) |
+|---|---:|---:|
+| Rebuild parts | 49.388 ms (48.383–50.202) | 24.829 ms (24.367–25.082) |
+| Reuse cached parts | 6.309 µs (6.225–6.427) | 6.261 µs (6.091–6.398) |
+
+For each mode, alternate which adapter runs first, discard one warm-up pair, then take the median of 21 paired batch averages. Each rebuild sample clears the parts cache before each of 50 batches. Each reuse sample runs 2,000 batches without clearing. Keep font caches warm and consume the resulting parts through Rust’s black_box. Ranges are the minimum and maximum sample averages. Other tests ran during part of the experiment. These numbers measure control construction and lookup only. No claim about frame rate, launch time or compile time follows from them.
+
+## What changed
+
+- **One solve.** Compact responsive exports have `draw_with_layout`, which returns the rectangles just used for drawing. Abner stores these for hit testing. Standalone compact exports also keep a `draw_selection` wrapper. The existing default and `--inputs` modes stay compatible.
+- **Defaults and borders.** The generator omits setters that reproduce constructor defaults. A stack starts at Hug, but calling `size` makes both axes Fixed. The exporter only skips Fixed after that step. `Canvas::frame_background` draws the background and shadows once and returns the inside border for painting after the children.
+- **Fonts.** Abner’s text atlas and CoreText backend share two static byte slices.
+- **Host icons.** `--host-icons` implies inputs. A required borrowed canvas replaces each eligible icon, including inside clips. Text-only input structs retain their defaults. Keep ordinary `--inputs` when the host needs the design’s fallback.
+- **Mapping and imports.** `--json --module-body` separates common imports from the child module. Abner imports once, uses the exporter’s paint order instead of parsing Rust, and indexes original opacity by returned node ID. It removes layer opacity before export to apply control fades once. The JSON opacity values describe the snapshot actually passed to Figleaf.
+
+A layer entry contributes one top-level item. Frame backgrounds and borders can share a node. A mask or composite contributes one group. Icon slots contribute the number of items in the supplied canvas, so Abner keeps an unpainted shape in each blank slot. Synthetic tests exercise zero, one and several items, late text, fallback equivalence and clipping.
+
+## Deferred work
+
+Variant sharing is excluded from the implemented figures. In an earlier experiment a shared Rust function for stage, stage_on and stage_failed saved 16,175 source bytes and 16,640 linked bytes over a host-icons prototype. That saving is specific to the prototype. Hover adds grip and remove icons, off omits the icon and landing adds a key label. No automatic family matcher, style interpreter or comment stripping was added.
+
+## Historical source and object experiment
+
+The sections below preserve the original experiment for comparison. They use an older prototype that dropped all input defaults. Its object files retain public functions and cannot predict linked savings. The production implementation retains text-only defaults.
 
 Abner `97ff979`, figleaf `6a93d4e`, Apple Silicon macOS, rustc 1.98.1. The 65 components were regenerated from Abner's 83,401-byte compressed snapshot bundle in a temporary copy. The output matched the committed `src/app/controls.rs` byte for byte (SHA-256 `b1f40a790d145ff353fd4f744a76dd296d430979b79a269196aed01381fa786e`). This covers the controls alone, not Abner's handwritten adapter.
 
@@ -28,60 +77,6 @@ So 91% of the saving is icon artwork. The defaults are small and cost nothing wo
 
 For scale: full-line comments, mostly Figma layer paths, are 43,593 bytes of the original. That is more than variant sharing saves.
 
-### What the numbers do not show
-
-- **Linked size.** The objects keep every public function, which a linked app might discard. One stripped release build of Abner with and without the fallbacks is the number that would justify this work, and it has not been made.
-- **Compile time, frame time, allocations, pixels.** Not measured.
-- **Shared functions.** The variant prototype used macros, which expand to the same functions: the MIR matched after normalizing file locations (original against macros, required against both). It says nothing about real shared functions taking a style record, which could compile smaller or slower.
-- **A safe variant saving.** The prototype put every differing string and number in a slot. Array lengths and indices carry meaning, so a generator that only shares typed differences (colors, opacity, strokes, radii) would save less than the 41,334 bytes above.
-- **Integration.** The required-input prototype changes what the caller passes and was not built into Abner.
-
-## Proposal: leave out icon artwork the app replaces
-
-Today `export --inputs` makes every text and every icon an input ([exporter.js](../plugin/exporter.js), `addInput` and the `artworkFrom` branch). Each icon is `Option<&Canvas>`, and `None` draws the design's artwork from a fallback branch inside `draw_selection`. A host that always passes its own icons carries that artwork for nothing.
-
-Add one flag to [cli.js](../plugin/cli.js), offered the same way in the plugin. `--host-icons` is suggested, beside `--host-fonts`. With it:
-
-- Each icon input is `&Canvas`, and the fallback branch is not emitted.
-- A module with icon inputs has no `Default`, since there is no artwork to default to. A module with only text inputs keeps it.
-- Everything else is unchanged: text inputs, text measurement, icon bounds, transforms, clipping, fonts, layer order and named boxes.
-- `export` and `export --inputs` without the flag emit exactly what they emit now.
-
-A host that wants Figma's artwork for one icon exports that icon as its own piece and passes the canvas in. That keeps the choice per icon without a rule in the exporter for which layers are replaceable. It has not been tried on Abner.
-
-### An alternative
-
-Emit each icon's artwork as its own public function and make the input required. A host that never calls the function loses it at link time; one that wants it calls it. This needs no flag and helps the binary, but the source stays as long as it is, and it changes what `--inputs` emits today. The flag is preferred because it shortens the source too. The linked build above would settle how much either one saves in the binary.
-
-### Before changing what is emitted
-
-Abner's `scripts/one-window-controls.py` reads the emitted drawing statements to build its `ITEMS` table. Any change to statement shapes breaks it. The exporter should return which node became which item, and each item's opacity, so the host stops reading generated Rust. This is worth doing whatever happens to the flag.
-
-That mapping has to say what an icon slot is, because a slot's item count belongs to the host. `Canvas::append_at` adds every item on the canvas it is given: none for an empty canvas, one for a single shape, many for artwork. A flat table of item indices is right only when each icon canvas holds exactly one item. Abner's `ITEMS` is built on that assumption ("given every icon"), which is why its `art` helper passes an unpainted rectangle for an empty slot and not an empty canvas. An empty canvas would shift every later index by one, silently.
-
-So the mapping should be a list in paint order with two kinds of entry:
-
-- a drawn layer: its node, always one item;
-- an icon slot: its node and its input's name, as many items as the canvas passed for it.
-
-A host then either keeps every icon canvas to one item and reads the list as a flat table, as Abner does, or adds up `items().len()` of the canvases it passes to find where later entries start. The generated documentation for an icon input should say that a blank icon is one unpainted shape for a host that uses the mapping, and may be an empty canvas otherwise. An icon inside a clipping frame goes through a canvas of its own first and counts the same.
-
-Abner's script also stops on two shapes it cannot name: a mask, and a group drawn beside other items. The mapping should cover them or name them as not covered, not leave them out.
-
-### Checking it
-
-- Exporter tests for an icon input, an icon inside a clip, a module with text inputs only, and unchanged output without the flag. These are synthetic.
-- One equivalence test: draw with the old fallback artwork passed in as the icon and compare with the current export's output for `None`.
-- Regenerate Abner's controls and look at them in the app, including a blank icon and a label set late.
-- A mapping test with icon canvases of no items, one item and several, checking that the entries after each slot still name the right nodes.
-- The linked build, before and after.
-
-### Host work, not part of this change
-
-Abner's `parts.rs` macros would pass references instead of wrapping canvases in `Some`, and its script would use the returned mapping. Both need a separate instruction.
-
-## Not recommended: sharing code between variants
-
 The experiment looked at 14 named families and grouped modules whose Rust matched once comments were removed and literals replaced by slots.
 
 | Scope | Compatible members |
@@ -90,26 +85,6 @@ The experiment looked at 14 named families and grouped modules whose Rust matche
 | Layout only | key / key_off, tab_on / tab, panel_on / panel, row / row_on, sound / sound_on |
 
 That is 19 of 65 modules in nine groups. The other 46 stayed independent. The stage family shows why: hover adds grip and remove icons, off omits the icon, landing adds a key label, and forcing all six through one tree would complicate sizing and hit testing.
-
-Doing this properly means a batch entry point that sees sibling snapshots, capturing layout and paint as data before printing Rust, comparing them structurally, and emitting a family enum with a shared function. That is a large addition to a small exporter, for a tenth of the source on a third of one host's modules and no measured compiled gain. Shared functions also make each module harder to read alone and to paste into a host.
-
-Reopen it if a prototype with real shared functions, on the three matching stage states, shows a smaller linked binary or a faster build.
-
-## Separate ideas
-
-Neither is included in the numbers above.
-
-- **Return the solved boxes from drawing.** Abner's `parts.rs` calls layout for hit boxes after drawing has already solved it. A drawing entry point that returns the boxes would save the second solve. This is about run time, not code size, and could be its own task.
-- **A flag to leave out layer-path comments.** It would cut 11% of the source for almost no work. The comments are how a reader finds the Figma layer, so this only suits output nobody reads.
-- **Common imports in a batch.** A host that concatenates many exports repeats the same `use` line in each module. Small, and not measured.
-
-Style tables read by shared drawing helpers were also considered. They lead towards a scene interpreter, which figleaf does not do.
-
-## Next steps
-
-1. Build Abner linked and stripped, with and without the fallback branches, using the prototype output.
-2. Have the exporter return the node-to-item mapping.
-3. If step 1 shows a saving worth having, add the flag with the tests above and put it in TASKS.md.
 
 ## Reproducing the source experiment
 

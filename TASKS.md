@@ -6,6 +6,10 @@ changes priorities. Extend the library/renderer and plugin together where applic
 Completed implementation notes and comparisons are in the
 [progress archive](docs/progress-archive.md); dated claims there are historical.
 
+[Smaller exports](docs/smaller-exports.md) (2026-12-23): compact layout and
+border generation, host icons, shared imports, item mappings and one-pass
+drawing with hit boxes. Abner uses these for the one-window controls.
+
 Auto-width text sizes to its words (2026-12-23): a text Figma draws at the size
 of its words exports although its layout sizing reads fixed or fill, instead of
 being refused. Checked on two live layers of Abner's pipeline

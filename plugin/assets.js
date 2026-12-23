@@ -43,7 +43,7 @@ async function exportWithAssets(selection,colorProfile,api,decode,options={}) {
   }
   try {for(const root of selection)await visit(root);}
   catch(e){return {code:null,errors:[{...context,message:e.message}]};}
-  resources.inputs=!!options.inputs;
+  for (const option of ['inputs','hostIcons','compact','moduleBody','mapping']) resources[option]=!!options[option];
   return exportWithVariables(selection,colorProfile,api.variables,resources);
 }
 if(typeof module!=='undefined')module.exports={exportWithAssets};

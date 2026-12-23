@@ -1300,11 +1300,30 @@ test('named boxes and app inputs: texts, icons and their defaults',()=>{
   assert.match(still.code,/draw_selection\(canvas: &mut Canvas, inputs: &Inputs, fonts/);assert.match(still.code,/pub _2nd_type: &'a str/);
   assert.match(exportHierarchy([text({name:'Type'})],'SRGB',new Map(),{inputs:true}).code,/pub type_: &'a str/);
   const none=exportHierarchy([node()],'SRGB',new Map(),{inputs:true});assert.equal(none.code,exportHierarchy([node()]).code);
+  const lean=exportHierarchy([control()],'SRGB',new Map(),{hostIcons:true,compact:true,mapping:true});
+  assert.deepEqual(lean.errors,[]);
+  assert.deepEqual(lean.items,[{node:0},{node:1},{node:1,icon:'icon'},{node:3},{node:4}]);
+  assert.deepEqual(lean.nodeIds,['2:1','2:2','2:3','2:4','2:5']);
+  assert.doesNotMatch(lean.code,/impl Default|if let Some\(icon\)|VectorPath::new|Sizing::Fixed|\.min\(\[0.0, 0.0/);
+  const label=control();label.children.shift();
+  const words=exportHierarchy([label],'SRGB',new Map(),{hostIcons:true});
+  assert.match(words.code,/impl Default/);
+  assert.equal(words.code,exportHierarchy([label],'SRGB',new Map(),{inputs:true}).code);
+  const frame=control();frame.strokes=[solid];frame.strokeTopWeight=1;
+  const split=exportHierarchy([frame],'SRGB',new Map(),{hostIcons:true,compact:true,mapping:true});
+  assert.match(split.code,/frame_background/);
+  assert.equal(split.items.at(-1).node,0);
+  const plainIcon=control();plainIcon.children[0].clipsContent=false;
+  const unclipped=exportHierarchy([plainIcon],'SRGB',new Map(),{hostIcons:true});
+  assert.match(unclipped.code,/canvas.append_at\(icon.clone/);
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'figleaf-inputs-'));
   try {
     execFileSync('rustc',['--edition=2024','--crate-name=figleaf','--crate-type=rlib',path.resolve(__dirname,'../src/lib.rs'),'-o',path.join(tmp,'libfigleaf.rlib')]);
     // Words as wide as they are long, so the layout shows whose were measured.
     fs.writeFileSync(path.join(tmp,'main.rs'),r.code+`
+mod compact {
+${lean.code}
+}
 struct Wide;
 impl figleaf::text::Backend for Wide {
     fn raster(&mut self,_:&str,_:figleaf::text::Style,_:f32,_:f32)->Result<figleaf::text::Mask,figleaf::Error>{Err(figleaf::Error("measure only"))}
@@ -1319,6 +1338,35 @@ fn main(){
     assert!(b[node::LABEL].w>a[node::LABEL].w&&b[node::LABEL_2].w==a[node::LABEL_2].w);
     let mut c=Canvas::new();draw_selection(&mut c,[None,None],&inputs,[0],&mut Wide).unwrap();
     let placed=c.items().iter().filter_map(|i|match i{figleaf::paint::Item::Shape(s)=>Some(s),_=>None}).find(|s|s.rect.w==16.&&s.transform.point([0.,0.])==[b[node::ICON].x,b[node::ICON].y]&&!s.clips.is_empty());
+    // Move this fixture's authored glyph back to slot coordinates. The
+    // host path must restore the same translation and the same frame clip.
+    let mut fallback=Canvas::new();
+    draw_selection(&mut fallback,[None,None],&Inputs::default(),[0],&mut Wide).unwrap();
+    let figleaf::paint::Item::Shape(mut glyph)=fallback.items()[2].clone() else {panic!()};
+    let origin=glyph.transform.point([0.,0.]);
+    let local=Transform::translation(-origin[0],-origin[1]);
+    glyph.transform=local.compose(glyph.transform);
+    glyph.clip_transform=local.compose(glyph.clip_transform);
+    glyph.clips.clear();
+    let mut artwork=Canvas::new();
+    artwork.shape(glyph);
+    let mut restored=Canvas::new();
+    let supplied=compact::Inputs{icon:&artwork,label:"Save",label_2:"As"};
+    compact::draw_selection(&mut restored,[None,None],&supplied,[0],&mut Wide).unwrap();
+    assert_eq!(restored,fallback);
+    for count in [0,1,3] {
+        let mut supplied=Canvas::new();
+        for _ in 0..count {supplied.shape(Shape::rect(Rect::new(0.,0.,16.,16.)));}
+        let mut expected=Canvas::new();
+        draw_selection(&mut expected,[None,None],&Inputs{icon:Some(&supplied),..inputs},[0],&mut Wide).unwrap();
+        let fields=compact::Inputs{icon:&supplied,label:inputs.label,label_2:inputs.label_2};
+        let mut actual=Canvas::new();
+        let boxes=compact::draw_with_layout(&mut actual,[None,None],&fields,[0],&mut Wide).unwrap();
+        assert_eq!(boxes,b);
+        assert_eq!(actual,expected);
+        assert_eq!(actual.items().len(),4+count);
+        assert!(matches!(actual.items()[2+count],figleaf::paint::Item::Text(_)));
+    }
     assert!(placed.is_some());
 }`);
     execFileSync('rustc',['--edition=2024',path.join(tmp,'main.rs'),'--extern',`figleaf=${path.join(tmp,'libfigleaf.rlib')}`,'-o',path.join(tmp,'main')]);execFileSync(path.join(tmp,'main'));
@@ -1386,4 +1434,23 @@ test('text sizing outside auto layout: auto height, and the side it grows from',
     assert.equal(r.code,null);assert.match(r.errors[0].message,/auto-layout parent/);
     assert.deepEqual(exportHierarchy([plain({textAutoResize:'NONE',textAlignHorizontal})]).errors,[]);
   }
+});
+
+test('item mapping counts only top-level mask and composite groups',()=>{
+  const root=control();
+  const options={hostIcons:true,compact:true,mapping:true};
+  root.children=[node({id:'m',isMask:true,maskType:'ALPHA'}),node({id:'content'})];
+  const mask=exportHierarchy([root],'SRGB',new Map(),options);
+  assert.deepEqual(mask.errors,[]);
+  assert.match(mask.code,/canvas.masked/);
+  assert.deepEqual(mask.items,[{node:0},{node:1}]);
+  const child=control();
+  child.id='inner';
+  child.opacity=0.4;
+  root.children=[child,node({id:'sibling'})];
+  const group=exportHierarchy([root],'SRGB',new Map(),options);
+  assert.deepEqual(group.errors,[]);
+  assert.match(group.code,/canvas.composite/);
+  assert.deepEqual(group.items,[{node:0}]);
+  assert.equal(group.opacity[1],0.4);
 });

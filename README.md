@@ -94,10 +94,15 @@ was selected:
   solved rectangles without drawing: use it for hit testing. `node` names them
   after the layers: `boxes[node::LABEL]`.
 - **`inputs`** comes after `size` when you export with `--inputs` (in the
-  plugin, "Let the app set texts and icons"). Each text and each icon is a
+  plugin, "App inputs"). Each text and each icon is a
   field named after its layer, and the design's own is the default:
   `&Inputs { label: "Save", icon: Some(&icon), ..Default::default() }`. The
   layout measures the words you pass.
+
+Use `--host-icons` to supply every icon and omit its fallback artwork.
+With `--compact`, responsive controls expose `draw_with_layout` to return the
+boxes they just drew. See [compact exports](plugin/README.md#compact-exports)
+and [the measurements](docs/smaller-exports.md).
 
 The selection always lands at the origin. To put it somewhere else, draw it
 into its own canvas and add that to yours at an offset:

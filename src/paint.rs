@@ -1512,6 +1512,20 @@ impl Canvas {
     pub fn clear(&mut self) {
         self.items.clear();
     }
+    /// Paint a frame below its children and return its inside border for the
+    /// caller to draw above them. Shadows belong to the background only.
+    pub fn frame_background(&mut self, mut frame: Shape) -> Shape {
+        let mut border = frame.clone();
+        border.fills.clear();
+        border.fill_blend_modes.clear();
+        border.shadows.clear();
+        frame.stroke = None;
+        frame.stroke_weights = None;
+        frame.stroke_paints.clear();
+        frame.stroke_blend_modes.clear();
+        self.shape(frame);
+        border
+    }
     pub fn shape(&mut self, shape: Shape) -> &mut Self {
         self.items.push(Item::Shape(shape));
         self

@@ -69,6 +69,35 @@ Generated code targets figleaf's supported semantics, not pixel identity.
 Existing antialiasing, shadow, text, and sRGB-target blending differences remain.
 Use an encoded-sRGB `Rgba8Unorm`/`Bgra8Unorm` target for the examples' blending.
 
+## Compact exports
+
+The **Host icons** and **Compact** checkboxes also work independently from the CLI.
+
+```sh
+node plugin/cli.js export --compact --host-icons control.json > control.rs
+node plugin/cli.js export --compact --host-icons --json --module-body control.json
+```
+
+- `--host-icons` implies `--inputs`. Each icon becomes a required `&Canvas`.
+  Its authored drawing is omitted. Text-only inputs keep their defaults.
+- `--compact` skips default setters, uses `Canvas::frame_background` for
+  inside borders, and adds `draw_with_layout` on responsive controls.
+  It takes the same arguments as `draw_selection` and returns the solved
+  rectangles. Use those for hit testing without running the solver again.
+- `--json` returns the Rust in `code`, the font list, and `nodeIds` and
+  `opacity` indexed by solved box. Opacity is the layer's own input value.
+  `items` describes top-level paint order for responsive exports when
+  supplying every icon. It is null when no mapping is available.
+  A `{node}` entry counts once, including a border, a mask group (named by
+  its mask) or a composite. A `{node, icon}` entry counts as many times as
+  there are items in the named icon canvas. For one-to-one indexing, use
+  one unpainted shape in a blank slot. An empty canvas contributes zero.
+  The mapping does not describe the fallback path of an optional icon.
+- With `--json --module-body`, emit the returned `imports` once in the
+  parent module and put each `code` in a child module. The child imports
+  the parent scope. Compact responsive module bodies omit the redundant
+  `draw_selection` wrapper. Standalone exports retain it.
+
 ## Texts and icons the app sets
 
 `export --inputs`, or the checkbox beside Copy code, adds an `Inputs` struct

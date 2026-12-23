@@ -1,6 +1,16 @@
 /* Read-only Figma selection -> Rust. No Figma mutations, network, or storage.
  * Kept independent of the UI so the same validator is exercised by tests. */
 function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = new Map(), resources = {}) {
+  const { hostIcons = false, compact = false, moduleBody = false } = resources;
+  const exposeInputs = resources.inputs || hostIcons;
+  // Only items appended to the caller's canvas have top-level indices.
+  // A composite or mask is one item, regardless of the size of its contents.
+  const items = [];
+  function item(target, n, icon) {
+    if (resources.mapping && target === 'canvas' && responsive && !patternStack.size) {
+      items.push({node: layoutNodes.get(n), ...(icon ? {icon} : {})});
+    }
+  }
   const errors = [], lines = [], fonts = [];
   const layoutNodes = new Map(), layoutLines = [], groupBounds = new Map(), layoutRects = new WeakMap(), layoutTransforms = new WeakMap();
   let responsive = false;
@@ -519,7 +529,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
           if(errors.length===before) {
             const key=JSON.stringify(s.fontName);let font=fonts.findIndex(f=>JSON.stringify(f)===key);
             if(font<0){font=fonts.length;fonts.push(s.fontName);}if(fonts.length>64)reject('More than 64 fonts are unsupported.');
-            if(!mixedRuns&&!words)words=resources.inputs&&text&&!patternStack.size?`inputs.${addInput(n,path,'text',text)}`:string(text);
+            if(!mixedRuns&&!words)words=exposeInputs&&text&&!patternStack.size?`inputs.${addInput(n,path,'text',text)}`:string(text);
             generated.push(`${mixedRuns?'figleaf::text::TextRun':'Text'}::new(${mixedRuns?string(s.characters):words}${mixedRuns?'':`, ${rect(box)}`}).font(fonts[${font}]).size(${number(s.fontSize)}, ${number(height)})${s.lineHeight?.unit==='AUTO'?'.auto_line_height()':''}.letter_spacing(${number(tracking)})${paints.length===1&&paints[0].type==='SOLID'?`.color(${color(paints[0].color,paints[0].opacity)})`:`.paints(vec![${paints.map(paintCode).join(', ')}])`}${paints.some(blended)?`.fill_blend_modes(vec![${paints.map(p=>`BlendMode::${blendModes[p.blendMode ?? 'NORMAL']}`).join(', ')}])`:''}${listCode}${featureCode}${s.textCase!=='ORIGINAL'?`.text_case(figleaf::text::TextCase::${cases[s.textCase]})`:''}${s.textDecoration!=='NONE'?`.text_decoration(figleaf::text::TextDecoration::${decorations[s.textDecoration]})`:''}${decorationCode}${spacing?`.paragraph_spacing(${number(spacing)})`:""}${indent?`.paragraph_indent(${number(indent)})`:""}`);
             if(measuredText.has(n))measureRuns.push(`figleaf::text::TextRun::new(${mixedRuns?string(s.characters):words}).font(fonts[${font}]).size(${number(s.fontSize)}, ${number(height)})${s.lineHeight?.unit==='AUTO'?'.auto_line_height()':''}.letter_spacing(${number(tracking)})${listCode}${featureCode}${s.textCase!=='ORIGINAL'?`.text_case(figleaf::text::TextCase::${cases[s.textCase]})`:''}${spacing?`.paragraph_spacing(${number(spacing)})`:''}${indent?`.paragraph_indent(${number(indent)})`:''}`);
 
@@ -600,9 +610,12 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         if (strokeNote) lines.push(`    // ${comment(strokeNote)} (resolved Figma outlines).`);
         if (smoothed) lines.push(`    // Corner smoothing: ${number(smoothing)} (resolved Figma contours).`);
 
+        item(target,n);
         if(responsive && n.children?.length && strokes.length && n.strokeAlign==='INSIDE' && ['FRAME','SLOT','COMPONENT','COMPONENT_SET','INSTANCE'].includes(n.type)) {
           const name=`frame_${layoutNodes.get(n)}`, border=`border_${layoutNodes.get(n)}`;
-          lines.push(`    // ${comment(path)} [${comment(n.id)}]`, `    let mut ${name} = ${expression};`,
+          if (compact) lines.push(`    // ${comment(path)} [${comment(n.id)}]`,
+            `    let ${border} = ${target}.frame_background(${expression});`);
+          else lines.push(`    // ${comment(path)} [${comment(n.id)}]`, `    let mut ${name} = ${expression};`,
             `    let mut ${border} = ${name}.clone();`,
             `    ${border}.fills.clear();`, `    ${border}.fill_blend_modes.clear();`, `    ${border}.shadows.clear();`,
             `    ${name}.stroke = None;`, `    ${name}.stroke_weights = None;`, `    ${name}.stroke_paints.clear();`, `    ${name}.stroke_blend_modes.clear();`,
@@ -622,11 +635,13 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     if (n.itemReverseZIndex) children = [...children].reverse();
     // The host's icon goes where the design's is, at the icon's own size.
     const moved = world[0][0]===1 && world[0][1]===0 && world[1][0]===0 && world[1][1]===1;
-    const artworkFrom = resources.inputs && !root && !patternStack.size && moved && isIcon(n) && errors.length===before ? lines.length : null;
+    const artworkFrom = exposeInputs && !root && !patternStack.size && moved && isIcon(n) && errors.length===before ? lines.length : null;
+    const firstChildItem = items.length;
     let active = null;
     const finishMask = () => {
       if (!active) return;
       const {id,kind,opacity} = active;
+      item(target,active.node);
       lines.push(`    ${target}.masked(Mask::new(MaskType::${kind}, mask_${id}).opacity(${number(opacity)}), masked_${id});`);
       active = null;
     };
@@ -640,18 +655,23 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         lines.push(`    let mut mask_${id} = Canvas::new();`);
         visit(child,path+' / '+child.name,childWorld||world,childClip,false,depth+1,`mask_${id}`,true,maskDepth+1,compositeDepth);
         lines.push(`    let mut masked_${id} = Canvas::new();`);
-        active={id,kind,opacity};
+        active={id,kind,opacity,node:child};
       } else visit(child,path+' / '+child.name,childWorld||world,childClip,false,depth+1,active ? `masked_${active.id}` : target,false,maskDepth+(active?1:0),compositeDepth);
     }
     finishMask();
-    if(deferredBorder)lines.push(deferredBorder);
+    if(deferredBorder){lines.push(deferredBorder);item(target,n);}
     if (artworkFrom !== null && errors.length === before) {
       const artwork = lines.splice(artworkFrom), i = layoutNodes.get(n);
       const at = i === undefined ? array([world[0][2], world[1][2]]) : `[boxes[${i}].x, boxes[${i}].y]`;
-      lines.push(`    if let Some(icon) = inputs.${addInput(n, path, 'icon')} {`, ...(childClip?.length ? [
+      const slot = addInput(n, path, 'icon');
+      items.length = firstChildItem;
+      item(target,n,slot);
+      const placement = childClip?.length ? [
         '        let mut placed = Canvas::new();', `        placed.append_at(icon.clone(), ${at});`,
         ...childClip.map(c => `        placed.intersect_clip(${clipCode(c)});`), `        ${target}.append_at(placed, [0.0, 0.0]);`,
-      ] : [`        ${target}.append_at(icon.clone(), ${at});`]), '    } else {', ...artwork.map(l => '    ' + l), '    }');
+      ] : [`        ${target}.append_at(icon.clone(), ${at});`];
+      if (hostIcons) lines.push('    {', `        let icon = inputs.${slot};`, ...placement, '    }');
+      else lines.push(`    if let Some(icon) = inputs.${slot} {`, ...placement, '    } else {', ...artwork.map(l => '    ' + l), '    }');
     }
     if(scope){try {
       let expression=`Composite::new(${scope.name}).opacity(${number(asMask?1:(n.opacity??1))}).blend_mode(BlendMode::${scope.mode}).effect_transform(${matrix(world)})`;
@@ -663,6 +683,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         if(e.type==='LAYER_BLUR')expression+=`.layer_blur(${number(e.radius)})`;
         if(e.type==='BACKGROUND_BLUR'&&scope.hasBackground)expression+=`.background_blur(${number(e.radius)}, ${scope.boundary}.transform(${matrix(world)}))`;
       }
+      item(outerTarget,n);
       lines.push(`    ${outerTarget}.composite(${expression});`);
     }catch(e){reject(e.message);}}
   }
@@ -790,8 +811,12 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         if(align.some(a=>!a))throw Error('Unknown grid cell alignment.');
         expr+=`.grid_cell(${[...anchors,...spans].join(', ')}).grid_align(${align.map(a=>'LayoutAlign::'+a).join(', ')})`;
       }
-      expr+=`.width(Sizing::${{FIXED:'Fixed',HUG:'Hug',FILL:'Fill'}[sizing[0]]}).height(Sizing::${{FIXED:'Fixed',HUG:'Hug',FILL:'Fill'}[sizing[1]]})`;
-      expr+=`.min(${array(min)}).max([${max.map(v=>v===Infinity?'f32::INFINITY':number(v)).join(', ')}])`;
+      // fixed(), and size() on stacks and grids, start both axes at Fixed.
+      for (const [axis, method] of ['width','height'].entries()) {
+        if (!compact || sizing[axis] !== 'FIXED') expr+=`.${method}(Sizing::${{FIXED:'Fixed',HUG:'Hug',FILL:'Fill'}[sizing[axis]]})`;
+      }
+      if (!compact || min.some(v=>v!==0)) expr+=`.min(${array(min)})`;
+      if (!compact || max.some(v=>v!==Infinity)) expr+=`.max([${max.map(v=>v===Infinity?'f32::INFINITY':number(v)).join(', ')}])`;
       if(baselineText.has(n))expr+='.measure_baseline()';
       if(parent&&!inFlow)expr+=`.absolute(${array([t[0][2],t[1][2]])})`;
       if(constrained&&constraints.some(c=>c!=='MIN'))expr+=`.constraints(${constraints.map(c=>'figleaf::layout::Constraint::'+({MIN:'Min',CENTER:'Center',MAX:'Max',STRETCH:'Stretch',SCALE:'Scale'}[c])).join(', ')})`;
@@ -815,7 +840,9 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
         const primary={MIN:'Min',CENTER:'Center',MAX:'Max',SPACE_BETWEEN:'SpaceBetween'}[n.primaryAxisAlignItems??'MIN'];
         const counter={MIN:'Min',CENTER:'Center',MAX:'Max',BASELINE:'Baseline'}[n.counterAxisAlignItems??'MIN'];
         if(!primary||!counter||grid&&(primary!=='Min'||counter!=='Min'))throw Error('Responsive baseline/unknown alignment is unsupported.');
-        expr+=`.paddings(${array(padding)}).gap(${number(gap)}).align(LayoutAlign::${primary}, LayoutAlign::${counter})`;
+        if (!compact || padding.some(v=>v!==0)) expr+=`.paddings(${array(padding)})`;
+        if (!compact || gap!==0) expr+=`.gap(${number(gap)})`;
+        if (!compact || primary!=='Min' || counter!=='Min') expr+=`.align(LayoutAlign::${primary}, LayoutAlign::${counter})`;
       }
       if(attach?.fixed&&resizes)throw Error('Layers in a group inside auto layout must keep their size, or the group would need to reflow.');
       layoutLines.push(`    // ${comment(path)} [${comment(n.id)}]`);
@@ -829,6 +856,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
   const compositeRoot=needsComposite(selection[0]);
   if(compositeRoot)lines.push('    let mut selection_content = Canvas::new();');
   try { visit(selection[0], selection[0].name, identity, null, true,0,compositeRoot?'selection_content':'canvas');
+    if(compositeRoot)item('canvas',selection[0]);
     if(compositeRoot)lines.push('    canvas.composite(Composite::new(selection_content));');
   }
   catch (e) { fail(selection[0], selection[0].name, e.message); }
@@ -840,7 +868,13 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     const call = lines.indexOf('    let boxes = selection_layout(size, fonts, backend)?;');
     lines[call] = '    let boxes = selection_layout(size, inputs, fonts, backend)?;';
   }
+  const required = hostIcons && inputs.some(i=>i.kind==='icon');
   const nodeNames = new Set();
+  const imports = [
+    '#[allow(unused_imports)]',
+    'use figleaf::{Canvas, Rect, Shape, Text, Shadow, StrokeAlign, Gradient, LinearGradient, VectorPath, WindingRule, Transform, StrokeCap, StrokeJoin, ArcData, Clip, Mask, MaskType, Paint, Image, ImagePaint, ImageScaleMode, Pattern, TileType, PatternAlignment, Composite, BlendMode};',
+  ];
+  if (compact || moduleBody) imports.push('#[allow(unused_imports)]', 'use figleaf::layout::{Node, Sizing, Tree, Align as LayoutAlign};');
   const preamble = [
     responsive ? '// Generated by figleaf. Responsive auto layout; host owns state and resizing.' : '// Generated by figleaf. Current dimensions and resolved values; no responsive layout or interactions.',
     responsive ? '// Root placement is omitted; solved bounds and clips are root-relative.' : '// Root placement is omitted; its rotation/scale and all descendant transforms are preserved.',
@@ -848,19 +882,19 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
     '// Supply matching fonts/styles through your text backend. Render at scale 0.5–4.',
     ...(unicodeText?['// Unicode text requires a script-aware backend (CoreText).', '// Supply exact font bytes; optional fallback is host-owned via CoreText::with_fallback_fonts.', '// Figma does not expose its implicit glyph fallback chain; no system fonts are guessed.']:[]),
     ...fonts.map((f,i) => `// fonts[${i}]: ${comment(f.family)} / ${comment(f.style)}`),
-    '#[allow(unused_imports)]',
-    'use figleaf::{Canvas, Rect, Shape, Text, Shadow, StrokeAlign, Gradient, LinearGradient, VectorPath, WindingRule, Transform, StrokeCap, StrokeJoin, ArcData, Clip, Mask, MaskType, Paint, Image, ImagePaint, ImageScaleMode, Pattern, TileType, PatternAlignment, Composite, BlendMode};',
+    ...(moduleBody ? ['use super::*;'] : imports),
     ...(inputs.length ? [
-      '/// What the app fills in. `Default` is the design\u2019s own words and icons.',
+      required ? '/// Supply one unpainted shape for a blank single-item slot, or an empty canvas for zero items.' : '/// What the app fills in. `Default` is the design\u2019s own words and icons.',
       '#[derive(Clone, Copy, Debug)]', "pub struct Inputs<'a> {",
       ...inputs.flatMap(i => i.kind === 'icon'
-        ? [`    /// ${comment(i.path)}: drawn from its own origin, ${number(i.width)} by ${number(i.height)}. None draws the design\u2019s.`, `    pub ${i.name}: Option<&'a Canvas>,`]
+        ? hostIcons ? [`    /// ${comment(i.path)}: draw from its origin, ${number(i.width)} by ${number(i.height)}.`, `    pub ${i.name}: &'a Canvas,`]
+          : [`    /// ${comment(i.path)}: drawn from its own origin, ${number(i.width)} by ${number(i.height)}. None draws the design\u2019s.`, `    pub ${i.name}: Option<&'a Canvas>,`]
         : [`    /// ${comment(i.path)}`, `    pub ${i.name}: &'a str,`]),
-      '}', "impl Default for Inputs<'_> {", '    fn default() -> Self {',
-      `        Self { ${inputs.map(i => `${i.name}: ${i.kind === 'icon' ? 'None' : string(i.authored)}`).join(', ')} }`, '    }', '}',
+      '}', ...(required ? [] : ["impl Default for Inputs<'_> {", '    fn default() -> Self {',
+      `        Self { ${inputs.map(i => `${i.name}: ${i.kind === 'icon' ? 'None' : string(i.authored)}`).join(', ')} }`, '    }', '}']),
     ] : []),
     ...(responsive ? [
-      `use figleaf::layout::{Node, Sizing, Tree${layoutLines.some(l=>l.includes('LayoutAlign::'))?', Align as LayoutAlign':''}};`,
+      ...(compact || moduleBody ? [] : [`use figleaf::layout::{Node, Sizing, Tree${layoutLines.some(l=>l.includes('LayoutAlign::'))?', Align as LayoutAlign':''}};`]),
       '/// Which box of `selection_layout` is which layer.',
       'pub mod node {', '    #![allow(dead_code)]',
       ...[...layoutNodes].map(([n, i]) => `    pub const ${layerName(i ? n.name : 'root', 'layer', nodeNames).toUpperCase()}: usize = ${i};`), '}',
@@ -880,8 +914,28 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       ]),
       `    Ok([${[...layoutNodes.values()].map(i=>groupBounds.has(i)?`group_${i}`:`solved[node_${i}]`).join(', ')}])`, '}',
     ] : []),
-    '', `pub fn draw_selection(canvas: &mut Canvas${responsive?`, size: ${measuredText.size?'[Option<f32>; 2]':'Option<[f32; 2]>'}`:''}${inputs.length?', inputs: &Inputs':''}${fonts.length ? `, fonts: [usize; ${fonts.length}]` : ''}${measuredText.size?', backend: &mut dyn figleaf::text::Backend':''})${responsive?' -> Result<(), figleaf::Error>':''} {`,
+    '',
   ];
-  return { code: [...preamble, ...lines, ...(responsive?['    Ok(())']:[]), '}',''].join('\n'), errors: [], fonts, nodeCount: count };
+  const params = `canvas: &mut Canvas${responsive?`, size: ${measuredText.size?'[Option<f32>; 2]':'Option<[f32; 2]>'}`:''}${inputs.length?', inputs: &Inputs':''}${fonts.length ? `, fonts: [usize; ${fonts.length}]` : ''}${measuredText.size?', backend: &mut dyn figleaf::text::Backend':''}`;
+  const result = {errors: [], fonts, nodeCount: count};
+  if (moduleBody) result.imports = imports.join('\n');
+  if (resources.mapping) {
+    result.items = responsive && items.every(i=>i.node !== undefined) ? items : null;
+    result.nodeIds = [...layoutNodes.keys()].map(n=>n.id);
+    result.opacity = [...layoutNodes.keys()].map(n=>n.opacity ?? 1);
+  }
+  if (compact && responsive) {
+    if (!moduleBody) {
+      const args = ['canvas','size', ...(inputs.length ? ['inputs'] : []), ...(fonts.length ? ['fonts'] : []), ...(measuredText.size ? ['backend'] : [])];
+      preamble.push(`pub fn draw_selection(${params}) -> Result<(), figleaf::Error> {`,
+        `    draw_with_layout(${args.join(', ')}).map(|_| ())`, '}', '',
+        '/// Draw and return the same boxes for hit testing.');
+    }
+    preamble.push(`pub fn draw_with_layout(${params}) -> Result<[Rect; ${layoutNodes.size}], figleaf::Error> {`);
+  } else {
+    preamble.push(`pub fn draw_selection(${params})${responsive?' -> Result<(), figleaf::Error>':''} {`);
+  }
+  const end = responsive ? [compact ? '    Ok(boxes)' : '    Ok(())'] : [];
+  return { ...result, code: [...preamble, ...lines, ...end, '}',''].join('\n') };
 }
 if (typeof module !== 'undefined') module.exports = { exportHierarchy };
