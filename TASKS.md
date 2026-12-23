@@ -136,7 +136,8 @@ blend mode.
    share one inverse, and layers are no longer moved out of their scratch.
    **Then:** an unchanged plain shape at unchanged buffer offsets now copies
    last prepare's bytes instead of being encoded (`CachedShape`; textured
-   shapes and shapes with problems are never cached). Unchanged canvases are
+   shapes and shapes with problems are never cached). An entry is dropped as
+   soon as its place holds anything else, since its bytes last one prepare. Unchanged canvases are
    8–11× faster than before either pass (a plain rect ~0.07 µs, the drawer
    1.8 µs); a canvas whose every shape changes each frame pays ~40% more than
    without the cache (0.26 → 0.36 µs per shape) for the compare and clone.

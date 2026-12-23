@@ -664,6 +664,9 @@ impl Renderer {
         self.shape_cache.truncate(canvas.items().len());
         self.shape_cache.resize_with(canvas.items().len(), || None);
         for (index, item) in canvas.items().iter().enumerate() {
+            // Taken whatever the item is now: a composite here would otherwise
+            // leave an entry whose bytes the last upload no longer holds.
+            let cached = self.shape_cache[index].take();
             let scope = match item {
                 Item::Composite(c) => Some(Ok(Cow::Borrowed(c))),
                 Item::Text(t) if t.needs_layout() => {
@@ -714,7 +717,6 @@ impl Renderer {
             }
             // An unchanged plain shape at unchanged offsets: copy last
             // prepare's bytes. Otherwise it is encoded below and cached again.
-            let cached = self.shape_cache[index].take();
             let starts = self.offsets();
             let problems_before = self.problems.len();
             if let (Item::Shape(shape), Some(c)) = (item, cached)

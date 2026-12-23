@@ -4134,3 +4134,21 @@ fn laid_out_text_draws_in_place_keeps_its_index_and_moves_for_free() {
     assert_eq!(renderer.problems().len(), 1);
     assert_eq!(renderer.problems()[0].item, 1);
 }
+
+#[test]
+fn a_shape_is_not_reused_across_a_composite_in_its_place() {
+    let gpu = Gpu::new();
+    let mut r = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+    let mut show = |c: &Canvas| gpu.render(&mut r, c, [100, 60], 1., [0.; 4], &mut NoText);
+    let red = || Shape::rect(Rect::new(10., 10., 20., 20.)).fill(hex(0xFF0000));
+    let blue = || Shape::rect(Rect::new(50., 10., 20., 20.)).fill(hex(0x0000FF));
+    let mut plain = Canvas::new();
+    plain.shape(red());
+    show(&plain);
+    let mut other = Canvas::new();
+    other.composite(figleaf::Composite::new(Canvas::new()).opacity(0.5));
+    other.shape(blue());
+    show(&other);
+    let i = show(&plain);
+    assert_eq!((i.pixel(15, 15), i.pixel(55, 15)), (RED, CLEAR));
+}
