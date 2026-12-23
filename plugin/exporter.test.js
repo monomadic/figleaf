@@ -1349,3 +1349,41 @@ test('an empty frame solves at the size it is given',()=>{
     assert.match(r.code,/draw_selection\(canvas: &mut Canvas\) \{/);
   }
 });
+
+const wide=`
+    struct Wide;
+    impl figleaf::text::Backend for Wide {
+        fn raster(&mut self,_:&str,_:figleaf::text::Style,_:f32,_:f32)->Result<figleaf::text::Mask,figleaf::Error>{Err(figleaf::Error("measure only"))}
+        fn measure(&mut self,t:&str,_:figleaf::text::Style)->Result<figleaf::text::Metrics,figleaf::Error>{Ok(figleaf::text::Metrics{advance:t.chars().count() as f64*10.,ascent:10.,descent:3.,baseline:10.,glyphs:1,lines:1})}
+        fn measure_runs(&mut self,r:&[figleaf::text::TextRun])->Result<figleaf::text::Metrics,figleaf::Error>{Ok(figleaf::text::Metrics{advance:r.iter().map(|r|r.text.chars().count()).sum::<usize>() as f64*10.,ascent:10.,descent:3.,baseline:10.,glyphs:1,lines:1})}
+        fn natural_line_height(&mut self,_:figleaf::text::Style)->Result<f32,figleaf::Error>{Ok(13.)}
+    }`;
+// Live layers of Abner's pipeline: a hint in a plain frame, which Figma calls
+// FIXED, and a name in a row, which it calls FILL. Both hug their words there.
+test('auto-width text sizes to its words whatever its layout sizing reads',async()=>{
+  const {exportSnapshot}=require('./cli.js');
+  const live=async name=>{const r=await exportSnapshot(structuredClone(require(name)),{hostFonts:true,inputs:true});assert.equal(r.errors.length,0,JSON.stringify(r.errors));return r.code;};
+  const wire=await live('./live-wire-snapshot.json'), output=await live('./live-node-snapshot.json');
+  compileAndRun(wire,wide+`
+    let a=selection_layout([None,None],&Inputs::default(),[0],&mut Wide).unwrap();
+    let b=selection_layout([None,None],&Inputs{hint:"Add a processor here",..Default::default()},[0],&mut Wide).unwrap();
+    assert_eq!((a[node::HINT].x,a[node::HINT].y,a[node::HINT].w),(44.,0.5,80.));
+    assert_eq!((b[node::HINT].x,b[node::HINT].w,b[node::ROOT].w),(44.,200.,244.));`,'live-wire');
+  compileAndRun(output,wide+`
+    let a=selection_layout([None,None],&Inputs::default(),[0,1],&mut Wide).unwrap();
+    let b=selection_layout([None,None],&Inputs{name:"Out",..Default::default()},[0,1],&mut Wide).unwrap();
+    assert_eq!((a[node::NAME].w,b[node::NAME].w),(70.,30.));
+    assert_eq!((b[node::SUMMARY].x,b[node::SUMMARY].h),(a[node::SUMMARY].x-40.,a[node::NAME].h));`,'live-node');
+});
+test('text sizing outside auto layout: auto height, and the side it grows from',()=>{
+  const row=node({id:'4:2',name:'Row',type:'FRAME',width:10,height:10,layoutMode:'HORIZONTAL',layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED',children:[]});
+  const plain=props=>node({id:'4:1',name:'Card',type:'FRAME',width:200,height:80,layoutMode:'NONE',children:[row,text({id:'4:3',name:'Body',width:90,height:16,relativeTransform:[[1,0,8],[0,1,8]],layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED',...props})]});
+  const tall=exportHierarchy([plain({textAutoResize:'HEIGHT'})]);assert.deepEqual(tall.errors,[]);
+  assert.match(tall.code,/Node::fixed\(\[90\.0, 16\.0\]\)\.width\(Sizing::Fixed\)\.height\(Sizing::Hug\)/);
+  assert.deepEqual(exportHierarchy([plain({textAutoResize:'WIDTH_AND_HEIGHT'})]).errors,[]);
+  for(const textAlignHorizontal of ['CENTER','RIGHT']) {
+    const r=exportHierarchy([plain({textAutoResize:'WIDTH_AND_HEIGHT',textAlignHorizontal})]);
+    assert.equal(r.code,null);assert.match(r.errors[0].message,/auto-layout parent/);
+    assert.deepEqual(exportHierarchy([plain({textAutoResize:'NONE',textAlignHorizontal})]).errors,[]);
+  }
+});

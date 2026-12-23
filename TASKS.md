@@ -6,6 +6,12 @@ changes priorities. Extend the library/renderer and plugin together where applic
 Completed implementation notes and comparisons are in the
 [progress archive](docs/progress-archive.md); dated claims there are historical.
 
+Auto-width text sizes to its words (2026-12-23): a text Figma draws at the size
+of its words exports although its layout sizing reads fixed or fill, instead of
+being refused. Checked on two live layers of Abner's pipeline
+(`live-wire-snapshot.json`, `live-node-snapshot.json`): Figma's sizes equal their
+words'. Auto-height text in a plain frame follows the same rule, synthetic only.
+
 Empty frames take a size (2026-12-23): a selected frame with nothing visible in
 it exports `selection_layout` and a `size` like any other, instead of its
 authored size only. Tests synthetic. Found on Abner's timeline.

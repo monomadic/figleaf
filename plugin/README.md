@@ -501,6 +501,12 @@ measured before fill allocation, then text height at the final width. Nested hug
 frames and subsequent siblings follow the result. No system fonts are guessed,
 and font/measurement errors return before drawing changes the caller's canvas.
 
+Auto-width text takes the size of its words whatever its layout sizing reads:
+Figma reports `FIXED` for one in a plain frame and may report `FILL` for one in a
+row. Auto-height text in a plain frame does the same for its height. Outside auto
+layout, centred and right-aligned auto-width text hard-errors, since longer words
+would have to grow it to the left.
+
 [Three-width Figma comparison](../docs/responsive-text-480-compare.png) covers mixed
 styles, paragraph breaks/spacing, indentation and a hug-width label with max width.
 Generated code compiles without dependencies; actual font measurement uses the

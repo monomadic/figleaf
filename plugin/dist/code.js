@@ -6,7 +6,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
   const errors = [], lines = [], fonts = [];
   const layoutNodes = new Map(), layoutLines = [], groupBounds = new Map(), layoutRects = new WeakMap(), layoutTransforms = new WeakMap();
   let responsive = false;
-  const measuredText = new Map(), baselineText = new Set();
+  const measuredText = new Map(), baselineText = new Set(), fixedHeight = new Set();
   let maskIndex = 0, compositeIndex=0, unicodeText=false;
   const rustWords=new Set('as async await box break const continue crate dyn else enum extern false final fn for gen if impl in let loop macro match mod move mut priv pub ref return self static struct super trait true try type typeof unsafe unsized use virtual where while yield abstract become do override'.split(' '));
   const latinChar=c=>{const p=c.codePointAt(0);return p>=0x20&&p<=0x7e||p>=0xa0&&p<=0xac||p>=0xae&&p<=0x24f||p>=0x2010&&p<=0x2027||p>=0x2030&&p<=0x205e||p>=0x20a0&&p<=0x20bf||p>=0x2100&&p<=0x22ff;};
@@ -685,6 +685,17 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       && t?.[0]?.[0]===1 && t[0][1]===0 && t[1]?.[0]===0 && t[1][1]===1
       && !(n.cornerSmoothing>0) && (!profile||profile==='UNIFORM') && (!stroke||stroke==='BASIC');
   }
+  // A text that sizes itself to its words does so whatever its layout sizing
+  // reads: Figma gives FIXED to one in a plain frame and can give FILL to one in
+  // a row, and draws both at the size of their words.
+  function sizingOf(n, inFlow) {
+    const sizing=[n.layoutSizingHorizontal??'FIXED',n.layoutSizingVertical??'FIXED'];
+    if(n.type==='TEXT'&&sizing.every(v=>['FIXED','HUG','FILL'].includes(v))) {
+      if(n.textAutoResize==='WIDTH_AND_HEIGHT')return ['HUG','HUG'];
+      if(n.textAutoResize==='HEIGHT'&&!inFlow&&sizing[1]==='FIXED')return [sizing[0],'HUG'];
+    }
+    return sizing;
+  }
   // `parentResizes`: whether the parent's solved size can differ from its
   // authored one. A stretch/scale constraint only resizes a child when it can.
   // `attach`: the tree node a child is added to and `inverse`, which takes a
@@ -711,8 +722,8 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       const rotation=Math.atan2(sign*t[0][1]+0,t[0][0])*180/Math.PI; // +0: no -180 from -0
       const inFlow=parent!==null&&['HORIZONTAL','VERTICAL','GRID'].includes(parent.layoutMode)&&n.layoutPositioning!=='ABSOLUTE';
       baselineScope ||= inFlow && parent.counterAxisAlignItems==='BASELINE';
-      const sizing=[n.layoutSizingHorizontal??'FIXED',n.layoutSizingVertical??'FIXED'];
-      if(baselineScope && sizing[1]==='FILL')throw Error('Fill-height baseline dependencies are unsupported.');
+      const sizing=sizingOf(n,inFlow);
+      if(baselineScope && n.layoutSizingVertical==='FILL')throw Error('Fill-height baseline dependencies are unsupported.');
       if(n.counterAxisAlignItems==='BASELINE' && mode!=='HORIZONTAL')throw Error('Baseline alignment requires horizontal auto layout.');
       if(sizing.some(v=>!['FIXED','HUG','FILL'].includes(v)))throw Error('Unknown responsive sizing mode.');
       if(sizing.includes('HUG')&&!stack&&n.type!=='TEXT')throw Error('Responsive hug sizing requires an auto-layout frame or measured text.');
@@ -742,8 +753,10 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       if(baselineScope && n.type==='TEXT' && constrained && ['STRETCH','SCALE'].includes(constraints[1]))throw Error('Baseline text with vertically resizing constraints is unsupported.');
       if(n.type==='TEXT') {
         if(n.textAutoResize&&!['NONE','HEIGHT','WIDTH_AND_HEIGHT','TRUNCATE'].includes(n.textAutoResize))throw Error('Unknown text auto-resize mode.');
-        if(n.textAutoResize==='HEIGHT'&&sizing[1]!=='HUG'||n.textAutoResize==='WIDTH_AND_HEIGHT'&&sizing.some(v=>v!=='HUG'))throw Error('Text auto-resize conflicts with responsive sizing.');
-        if(baselineScope)baselineText.add(n);
+        if(n.textAutoResize==='HEIGHT'&&sizing[1]!=='HUG')throw Error('Text auto-resize conflicts with responsive sizing.');
+        // New words would grow it from its own alignment, not from its left edge.
+        if(parent!==null&&!inFlow&&n.textAutoResize==='WIDTH_AND_HEIGHT'&&['CENTER','RIGHT'].includes(n.textAlignHorizontal))throw Error('Centred or right-aligned auto-width text needs an auto-layout parent: outside one, new words would grow it from the wrong side.');
+        if(baselineScope){baselineText.add(n);if(sizing[1]==='FIXED')fixedHeight.add(n);}
         if(sizing.includes('HUG')||baselineScope)measuredText.set(n,null);
       }
       const min=[n.minWidth??0,n.minHeight??0], max=[n.maxWidth??Infinity,n.maxHeight??Infinity];
@@ -859,7 +872,7 @@ function exportHierarchy(selection, colorProfile = 'SRGB', verifiedBindings = ne
       ...(measuredText.size ? [
         ...[...measuredText].map(([n,expr])=>`    let text_${layoutNodes.get(n)} = ${expr};`),
         `    let solved = tree.${baselineText.size?'solve_measured_with_baselines':'solve_measured'}(size, |node, width| {`,
-        ...[...measuredText.keys()].map(n=>`        if node == node_${layoutNodes.get(n)} { return text_${layoutNodes.get(n)}.${baselineText.size?`measure_with_baseline(backend, width, ${baselineText.has(n)&&(n.layoutSizingVertical??'FIXED')==='FIXED'?`Some(${number(Math.max(n.minHeight??0,Math.min(n.maxHeight??Infinity,n.height)))})`:'None'})`:'measure(backend, width)'}.map(Some); }`),
+        ...[...measuredText.keys()].map(n=>`        if node == node_${layoutNodes.get(n)} { return text_${layoutNodes.get(n)}.${baselineText.size?`measure_with_baseline(backend, width, ${fixedHeight.has(n)?`Some(${number(Math.max(n.minHeight??0,Math.min(n.maxHeight??Infinity,n.height)))})`:'None'})`:'measure(backend, width)'}.map(Some); }`),
         '        Ok(None)', '    })?;',
       ] : ['    let solved = match size { Some(size) => tree.solve(size)?, None => tree.solve_natural()? };']),
       // Inner groups have higher indices, so define them first.
