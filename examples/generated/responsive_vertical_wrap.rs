@@ -4,6 +4,26 @@
 #[allow(unused_imports)]
 use figleaf::{Canvas, Rect, Shape, Text, Shadow, StrokeAlign, Gradient, LinearGradient, VectorPath, WindingRule, Transform, StrokeCap, StrokeJoin, ArcData, Clip, Mask, MaskType, Paint, Image, ImagePaint, ImageScaleMode, Pattern, TileType, PatternAlignment, Composite, BlendMode};
 use figleaf::layout::{Node, Sizing, Tree, Align as LayoutAlign};
+/// Which box of `selection_layout` is which layer.
+pub mod node {
+    #![allow(dead_code)]
+    pub const ROOT: usize = 0;
+    pub const HUG_COLUMNS: usize = 1;
+    pub const ITEM_0: usize = 2;
+    pub const ITEM_1: usize = 3;
+    pub const ITEM_2: usize = 4;
+    pub const ITEM_3: usize = 5;
+    pub const STRETCH_COLUMNS: usize = 6;
+    pub const ITEM_0_2: usize = 7;
+    pub const ITEM_1_2: usize = 8;
+    pub const ITEM_2_2: usize = 9;
+    pub const ITEM_3_2: usize = 10;
+    pub const SPACE_BETWEEN_COLUMNS: usize = 11;
+    pub const ITEM_0_3: usize = 12;
+    pub const ITEM_1_3: usize = 13;
+    pub const ITEM_2_3: usize = 14;
+    pub const ITEM_3_3: usize = 15;
+}
 // None uses authored/hug root sizing. Some(size) supplies a root size, clamped to min/max.
 pub fn selection_layout(size: Option<[f32; 2]>) -> Result<[Rect; 16], figleaf::Error> {
     // Temporary vertical wrapping validation [550:553]

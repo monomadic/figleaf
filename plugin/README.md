@@ -69,14 +69,70 @@ Generated code targets figleaf's supported semantics, not pixel identity.
 Existing antialiasing, shadow, text, and sRGB-target blending differences remain.
 Use an encoded-sRGB `Rgba8Unorm`/`Bgra8Unorm` target for the examples' blending.
 
+## Compact exports
+
+The **Host icons** and **Compact** checkboxes also work independently from the CLI.
+
+```sh
+node plugin/cli.js export --compact --host-icons control.json > control.rs
+node plugin/cli.js export --compact --host-icons --json --module-body control.json
+```
+
+- `--host-icons` implies `--inputs`. Each icon becomes a required `&Canvas`.
+  Its authored drawing is omitted. Text-only inputs keep their defaults.
+- `--compact` skips default setters, uses `Canvas::frame_background` for
+  inside borders, and adds `draw_with_layout` on responsive controls.
+  It takes the same arguments as `draw_selection` and returns the solved
+  rectangles. Use those for hit testing without running the solver again.
+- `--json` returns the Rust in `code`, the font list, and `nodeIds` and
+  `opacity` indexed by solved box. Opacity is the layer's own input value.
+  `items` describes top-level paint order for responsive exports when
+  supplying every icon. It is null when no mapping is available.
+  A `{node}` entry counts once, including a border, a mask group (named by
+  its mask) or a composite. A `{node, icon}` entry counts as many times as
+  there are items in the named icon canvas. For one-to-one indexing, use
+  one unpainted shape in a blank slot. An empty canvas contributes zero.
+  The mapping does not describe the fallback path of an optional icon.
+- With `--json --module-body`, emit the returned `imports` once in the
+  parent module and put each `code` in a child module. The child imports
+  the parent scope. Compact responsive module bodies omit the redundant
+  `draw_selection` wrapper. Standalone exports retain it.
+
+## Texts and icons the app sets
+
+`export --inputs`, or the checkbox beside Copy code, adds an `Inputs` struct
+that `draw_selection` takes, and `selection_layout` too when it measures text:
+
+- Every visible text of one style is a `&str` field; its `Default` is the
+  design's words. A text with several styles keeps the design's words.
+- Every icon is an `Option<&Canvas>` field, drawn at the icon's box and inside
+  the clips around it; `None` draws the design's icon. An icon is an instance
+  with no paint, layout or text of its own, holding only shapes. The canvas is
+  drawn from its own origin at the size named in the field's comment.
+
+Fields are named after the last part of the layer's name (`#label` is `label`,
+`icon/loop` is `loop_`), with `_2`, `_3` for repeats, in drawing order. So a
+rename in Figma is a compile error in the app, not a wrong label. The names of
+boxes in `node` follow the same rule, with the selection itself as `ROOT`.
+Pattern sources never become inputs.
+
 ## Path strokes
 
 Solid vector and line strokes export butt/square/round caps, miter/bevel/round
 joins, SVG miter limits, and inside/center/outside alignment. Open contours are
-centered. The exporter traces the original non-branching vector network instead
+centered. The exporter traces the original vector network instead
 of treating resolved fill boundaries as stroke centerlines. Curves stay curves;
-no outlined-stroke or raster fallback is used. Branches, isolated vertices,
-per-vertex joins and rounded vertices still produce errors.
+no outlined-stroke or raster fallback is used.
+
+Where three or more segments meet, Figma ends each one flat at the vertex and
+draws the join only across a gap wider than a half turn. The exporter does the
+same: the two segments beside such a gap continue as one path, the others end
+there with butt caps. `branching-reference.json` holds five shapes with four
+cap/join pairs and Abner's loop icon, each with the outline Figma resolved;
+`examples/branching.rs` draws the two side by side
+(`docs/branching-compare.png`). Branches need a centered,
+undashed stroke. Isolated vertices, per-vertex joins and rounded vertices still
+produce errors.
 The saved stroke fixture exports and compiles to Rust and was rendered beside
 its Figma export; see `examples/path_strokes.rs` and `docs/path-strokes-compare.png`.
 
@@ -122,7 +178,10 @@ node plugin/cli.js request <node-id> [part]   # the code for one use_figma call
 node plugin/cli.js join <part.json>...        # parts -> one snapshot (stdout)
 node plugin/cli.js export <snapshot.json>     # snapshot -> Rust (stdout)
 node plugin/cli.js export --host-fonts <snapshot.json>
+node plugin/cli.js export --inputs <snapshot.json>
 ```
+
+`--inputs` is described under "Texts and icons the app sets" below.
 
 Figma behind the MCP server usually lacks the designer's fonts (SF Pro on a
 Mac) and marks such text "missing font", which the exporter refuses. The Rust
@@ -436,7 +495,9 @@ generated-code compilation are fixture evidence, not live development-plugin UI 
 
 Nested horizontal/vertical stacks export ordinary `layout::Tree` calls: fixed,
 hug and fill axes, min/max, padding, nonnegative gaps, alignment and constrained
-absolute children. Plain frames apply their children's resize constraints. Hidden layers do not
+absolute children. Plain frames apply their children's resize constraints. A selected frame
+with no visible layers takes a size too, unless it is rotated or has smoothed corners or a
+brush/variable-width stroke, whose geometry Figma resolved at the authored size. Hidden layers do not
 participate. Draw calls use solved bounds and translations, including clips;
 layout errors return before appending paint. The plugin still only displays code.
 
@@ -468,6 +529,12 @@ height; `[None, None]` uses the root's authored/hug sizing. Intrinsic width is
 measured before fill allocation, then text height at the final width. Nested hug
 frames and subsequent siblings follow the result. No system fonts are guessed,
 and font/measurement errors return before drawing changes the caller's canvas.
+
+Auto-width text takes the size of its words whatever its layout sizing reads:
+Figma reports `FIXED` for one in a plain frame and may report `FILL` for one in a
+row. Auto-height text in a plain frame does the same for its height. Outside auto
+layout, centred and right-aligned auto-width text hard-errors, since longer words
+would have to grow it to the left.
 
 [Three-width Figma comparison](../docs/responsive-text-480-compare.png) covers mixed
 styles, paragraph breaks/spacing, indentation and a hug-width label with max width.

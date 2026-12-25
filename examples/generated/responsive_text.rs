@@ -5,6 +5,20 @@
 #[allow(unused_imports)]
 use figleaf::{Canvas, Rect, Shape, Text, Shadow, StrokeAlign, Gradient, LinearGradient, VectorPath, WindingRule, Transform, StrokeCap, StrokeJoin, ArcData, Clip, Mask, MaskType, Paint, Image, ImagePaint, ImageScaleMode, Pattern, TileType, PatternAlignment, Composite, BlendMode};
 use figleaf::layout::{Node, Sizing, Tree, Align as LayoutAlign};
+/// Which box of `selection_layout` is which layer.
+pub mod node {
+    #![allow(dead_code)]
+    pub const ROOT: usize = 0;
+    pub const INTRINSIC_HEADING: usize = 1;
+    pub const HUG_ROW_WITH_FIXED_ICON: usize = 2;
+    pub const FIXED_ICON: usize = 3;
+    pub const NESTED_HUG_COLUMN: usize = 4;
+    pub const REFLOWING_PARAGRAPH: usize = 5;
+    pub const MIXED_PARAGRAPH: usize = 6;
+    pub const BOUNDED_INTRINSIC_TEXT: usize = 7;
+    pub const PARAGRAPH_BREAKS: usize = 8;
+    pub const FOLLOWING_FOOTER: usize = 9;
+}
 // Each root axis: None uses authored/hug sizing; Some(value) supplies its size, clamped to min/max.
 pub fn selection_layout(size: [Option<f32>; 2], fonts: [usize; 1], backend: &mut dyn figleaf::text::Backend) -> Result<[Rect; 10], figleaf::Error> {
     // Temporary responsive text validation [522:553]

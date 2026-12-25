@@ -260,10 +260,30 @@ test('unsupported stroke topology and styling fail closed', () => {
   const n=require('./stroke-reference.json').children[0];
   for(const patch of [
     {variableWidthStrokeProperties:{widthProfile:'WEDGE'}}, {complexStrokeProperties:{type:'BRUSH'}}, {strokeCap:'UNKNOWN_ARROW'}, {strokeJoin:'unknown'}, {strokeMiterLimit:0}, {strokeWeight:-1}, {dashPattern:[-2,2]},
-    {vectorNetwork:{vertices:[{x:0,y:0},{x:10,y:0},{x:0,y:10},{x:10,y:10}],segments:[{start:0,end:1},{start:0,end:2},{start:0,end:3}]}},
+{dashPattern:[2,2],vectorNetwork:{vertices:[{x:0,y:0},{x:10,y:0},{x:0,y:10},{x:10,y:10}],segments:[{start:0,end:1},{start:0,end:2},{start:0,end:3}]}},
     {vectorNetwork:{vertices:[{x:0,y:0}],segments:[]}},
     {vectorNetwork:{vertices:[{x:0,y:0}],segments:[{start:0,end:2}]}},
   ]) {const r=exportHierarchy([{...n,...patch}]);assert.equal(r.code,null);assert.ok(r.errors.length);}
+});
+
+// The networks and outlines are Figma's own, read from temporary vectors and
+// Abner's loop icon; tests/render.rs draws the two exports and compares them.
+test('branching stroke networks trace every segment once and join where Figma does',()=>{
+  const root=require('./branching-reference.json');
+  const r=exportHierarchy([root]);assert.deepEqual(r.errors,[]);
+  assert.equal(r.code,fs.readFileSync(path.resolve(__dirname,'../examples/generated/branching.rs'),'utf8'));
+  const outlined=structuredClone(root);for(const n of outlined.children)n.variableWidthStrokeProperties={widthProfile:'WEDGE'};
+  const e=exportHierarchy([outlined]);assert.deepEqual(e.errors,[]);
+  assert.equal(e.code,fs.readFileSync(path.resolve(__dirname,'../examples/generated/branching_expected.rs'),'utf8'));
+  for(const n of root.children) {
+    const alone=exportHierarchy([n]);assert.deepEqual(alone.errors,[]);
+    const strokes=alone.code.slice(alone.code.indexOf('.stroke_paths('));
+    assert.equal((strokes.match(/\.(line|cubic)_to\(/g)||[]).length,n.vectorNetwork.segments.length,n.name);
+  }
+  const n=root.children[0];
+  for(const patch of [{strokeAlign:'INSIDE'},{dashPattern:[2,2]}]) {
+    const bad=exportHierarchy([{...n,...patch}]);assert.equal(bad.code,null);assert.match(bad.errors[0].message,/ranching/);
+  }
 });
 
 test('Figma dash and endpoint fixture exports independent caps and compiles', () => {
@@ -1258,4 +1278,179 @@ test('rotated groups in auto layout rotate their layers with them',()=>{
   assert.match(r.code,/Icon group[^\n]*\n[^\n]*\.rotation\(90\.0\)/);
   const body=sizes.map(({size,boxes})=>{const b=boxes[2].rect;const e=`[${[b[0],b[1]+24,24,24].map(f32)}]`;return `let boxes=selection_layout(Some([${size.map(f32)}])).unwrap();let actual=boxes[2];${near(e,'group')}let actual=boxes[3];${near(e,'icon')}`;}).join('\n');
   compileAndRun(r.code,body,'rotated-flow-group');
+});
+
+// Synthetic: a button with an icon slot, two labels of one name and a mixed run.
+function control() {
+  const auto={layoutMode:'HORIZONTAL',itemSpacing:4,layoutSizingHorizontal:'HUG',layoutSizingVertical:'FIXED',counterAxisAlignItems:'CENTER'};
+  const label=(id,characters,x)=>text({id,name:'#label',characters,relativeTransform:[[1,0,x],[0,1,4]],width:40,height:16,textAutoResize:'WIDTH_AND_HEIGHT',layoutSizingHorizontal:'HUG',layoutSizingVertical:'HUG'});
+  const glyph=node({id:'2:3',name:'Vector',type:'VECTOR',width:8,height:8,fillGeometry:[{windingRule:'NONZERO',data:'M0 0 L8 0 L8 8 Z'}],vectorPaths:[]});
+  const icon=node({id:'2:2',name:'#icon',type:'INSTANCE',width:16,height:16,relativeTransform:[[1,0,4],[0,1,4]],fills:[],layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED',clipsContent:true,children:[glyph]});
+  return node({id:'2:1',name:'Button',type:'FRAME',width:108,height:24,...auto,children:[icon,label('2:4','Save',24),label('2:5','As',68)]});
+}
+test('named boxes and app inputs: texts, icons and their defaults',()=>{
+  const plain=exportHierarchy([control()]);assert.deepEqual(plain.errors,[]);
+  assert.match(plain.code,/pub const ROOT: usize = 0;\n    pub const ICON: usize = 1;\n    pub const VECTOR: usize = 2;\n    pub const LABEL: usize = 3;\n    pub const LABEL_2: usize = 4;/);
+  assert.doesNotMatch(plain.code,/Inputs/);
+  const r=exportHierarchy([control()],'SRGB',new Map(),{inputs:true});assert.deepEqual(r.errors,[]);
+  assert.match(r.code,/Self \{ icon: None, label: "Save", label_2: "As" \}/);
+  assert.equal((r.code.match(/TextRun::new\(inputs\.label\)/g)||[]).length,1,'measured with the app’s words');
+  assert.equal((r.code.match(/Text::new\(inputs\.label,/g)||[]).length,1,'and drawn with them');
+  const still=exportHierarchy([text({name:'2nd type'})],'SRGB',new Map(),{inputs:true});assert.deepEqual(still.errors,[]);
+  assert.match(still.code,/draw_selection\(canvas: &mut Canvas, inputs: &Inputs, fonts/);assert.match(still.code,/pub _2nd_type: &'a str/);
+  assert.match(exportHierarchy([text({name:'Type'})],'SRGB',new Map(),{inputs:true}).code,/pub type_: &'a str/);
+  const none=exportHierarchy([node()],'SRGB',new Map(),{inputs:true});assert.equal(none.code,exportHierarchy([node()]).code);
+  const lean=exportHierarchy([control()],'SRGB',new Map(),{hostIcons:true,compact:true,mapping:true});
+  assert.deepEqual(lean.errors,[]);
+  assert.deepEqual(lean.items,[{node:0},{node:1},{node:1,icon:'icon'},{node:3},{node:4}]);
+  assert.deepEqual(lean.nodeIds,['2:1','2:2','2:3','2:4','2:5']);
+  assert.doesNotMatch(lean.code,/impl Default|if let Some\(icon\)|VectorPath::new|Sizing::Fixed|\.min\(\[0.0, 0.0/);
+  const label=control();label.children.shift();
+  const words=exportHierarchy([label],'SRGB',new Map(),{hostIcons:true});
+  assert.match(words.code,/impl Default/);
+  assert.equal(words.code,exportHierarchy([label],'SRGB',new Map(),{inputs:true}).code);
+  const frame=control();frame.strokes=[solid];frame.strokeTopWeight=1;
+  const split=exportHierarchy([frame],'SRGB',new Map(),{hostIcons:true,compact:true,mapping:true});
+  assert.match(split.code,/frame_background/);
+  assert.equal(split.items.at(-1).node,0);
+  const plainIcon=control();plainIcon.children[0].clipsContent=false;
+  const unclipped=exportHierarchy([plainIcon],'SRGB',new Map(),{hostIcons:true});
+  assert.match(unclipped.code,/canvas.append_at\(icon.clone/);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'figleaf-inputs-'));
+  try {
+    execFileSync('rustc',['--edition=2024','--crate-name=figleaf','--crate-type=rlib',path.resolve(__dirname,'../src/lib.rs'),'-o',path.join(tmp,'libfigleaf.rlib')]);
+    // Words as wide as they are long, so the layout shows whose were measured.
+    fs.writeFileSync(path.join(tmp,'main.rs'),r.code+`
+mod compact {
+${lean.code}
+}
+struct Wide;
+impl figleaf::text::Backend for Wide {
+    fn raster(&mut self,_:&str,_:figleaf::text::Style,_:f32,_:f32)->Result<figleaf::text::Mask,figleaf::Error>{Err(figleaf::Error("measure only"))}
+    fn measure(&mut self,t:&str,_:figleaf::text::Style)->Result<figleaf::text::Metrics,figleaf::Error>{Ok(figleaf::text::Metrics{advance:t.chars().count() as f64*10.,ascent:10.,descent:2.,baseline:10.,glyphs:1,lines:1})}
+    fn measure_runs(&mut self,r:&[figleaf::text::TextRun])->Result<figleaf::text::Metrics,figleaf::Error>{Ok(figleaf::text::Metrics{advance:r.iter().map(|r|r.text.chars().count()).sum::<usize>() as f64*10.,ascent:10.,descent:2.,baseline:10.,glyphs:1,lines:1})}
+}
+fn main(){
+    let mut icon=Canvas::new();icon.shape(Shape::rect(Rect::new(0.,0.,16.,16.)));
+    let inputs=Inputs{label:"Save everything",icon:Some(&icon),..Default::default()};
+    let a=selection_layout([None,None],&Inputs::default(),[0],&mut Wide).unwrap();
+    let b=selection_layout([None,None],&inputs,[0],&mut Wide).unwrap();
+    assert!(b[node::LABEL].w>a[node::LABEL].w&&b[node::LABEL_2].w==a[node::LABEL_2].w);
+    let mut c=Canvas::new();draw_selection(&mut c,[None,None],&inputs,[0],&mut Wide).unwrap();
+    let placed=c.items().iter().filter_map(|i|match i{figleaf::paint::Item::Shape(s)=>Some(s),_=>None}).find(|s|s.rect.w==16.&&s.transform.point([0.,0.])==[b[node::ICON].x,b[node::ICON].y]&&!s.clips.is_empty());
+    // Move this fixture's authored glyph back to slot coordinates. The
+    // host path must restore the same translation and the same frame clip.
+    let mut fallback=Canvas::new();
+    draw_selection(&mut fallback,[None,None],&Inputs::default(),[0],&mut Wide).unwrap();
+    let figleaf::paint::Item::Shape(mut glyph)=fallback.items()[2].clone() else {panic!()};
+    let origin=glyph.transform.point([0.,0.]);
+    let local=Transform::translation(-origin[0],-origin[1]);
+    glyph.transform=local.compose(glyph.transform);
+    glyph.clip_transform=local.compose(glyph.clip_transform);
+    glyph.clips.clear();
+    let mut artwork=Canvas::new();
+    artwork.shape(glyph);
+    let mut restored=Canvas::new();
+    let supplied=compact::Inputs{icon:&artwork,label:"Save",label_2:"As"};
+    compact::draw_selection(&mut restored,[None,None],&supplied,[0],&mut Wide).unwrap();
+    assert_eq!(restored,fallback);
+    for count in [0,1,3] {
+        let mut supplied=Canvas::new();
+        for _ in 0..count {supplied.shape(Shape::rect(Rect::new(0.,0.,16.,16.)));}
+        let mut expected=Canvas::new();
+        draw_selection(&mut expected,[None,None],&Inputs{icon:Some(&supplied),..inputs},[0],&mut Wide).unwrap();
+        let fields=compact::Inputs{icon:&supplied,label:inputs.label,label_2:inputs.label_2};
+        let mut actual=Canvas::new();
+        let boxes=compact::draw_with_layout(&mut actual,[None,None],&fields,[0],&mut Wide).unwrap();
+        assert_eq!(boxes,b);
+        assert_eq!(actual,expected);
+        assert_eq!(actual.items().len(),4+count);
+        assert!(matches!(actual.items()[2+count],figleaf::paint::Item::Text(_)));
+    }
+    assert!(placed.is_some());
+}`);
+    execFileSync('rustc',['--edition=2024',path.join(tmp,'main.rs'),'--extern',`figleaf=${path.join(tmp,'libfigleaf.rlib')}`,'-o',path.join(tmp,'main')]);execFileSync(path.join(tmp,'main'));
+  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+});
+
+// Synthetic. Found on Abner's timeline: a clip's ground, its waveform left out.
+test('an empty frame solves at the size it is given',()=>{
+  const round={topLeftRadius:6,topRightRadius:6,bottomLeftRadius:6,bottomRightRadius:6};
+  const frame=props=>node({type:'COMPONENT',name:'Ground',layoutMode:'NONE',strokes:[solid],strokeWeight:2,strokeAlign:'INSIDE',relativeTransform:[[1,0,20],[0,1,20]],...round,...props});
+  for(const children of [undefined,[],[node({visible:false})]]) {
+    const r=exportHierarchy([frame({children})]);
+    assert.deepEqual(r.errors,[]);
+    assert.match(r.code,/draw_selection\(canvas: &mut Canvas, size: Option<\[f32; 2\]>\) -> Result/);
+    assert.match(r.code,/pub const ROOT: usize = 0;/);
+  }
+  compileAndRun('#![deny(warnings)]\n'+exportHierarchy([frame({minWidth:12})]).code,`
+    assert_eq!(selection_layout(None).unwrap(),[Rect::new(0.,0.,100.,40.)]);
+    assert_eq!(selection_layout(Some([250.,30.])).unwrap(),[Rect::new(0.,0.,250.,30.)]);
+    assert_eq!(selection_layout(Some([5.,30.])).unwrap(),[Rect::new(0.,0.,12.,30.)]);
+    let mut c=Canvas::new();draw_selection(&mut c,Some([250.,30.])).unwrap();
+    let figleaf::paint::Item::Shape(s)=&c.items()[0] else {panic!()};
+    assert_eq!((c.items().len(),s.rect,s.radii),(1,Rect::new(0.,0.,250.,30.),[6.;4]));`,'surface');
+  // What was resolved at the authored size, or placed by its own rotation, keeps it.
+  for(const fixed of [node(),frame({relativeTransform:[[0,-1,0],[1,0,0]]}),frame({children:[node()]})]) {
+    const r=exportHierarchy([fixed]);
+    assert.deepEqual(r.errors,[]);
+    assert.match(r.code,/draw_selection\(canvas: &mut Canvas\) \{/);
+  }
+});
+
+const wide=`
+    struct Wide;
+    impl figleaf::text::Backend for Wide {
+        fn raster(&mut self,_:&str,_:figleaf::text::Style,_:f32,_:f32)->Result<figleaf::text::Mask,figleaf::Error>{Err(figleaf::Error("measure only"))}
+        fn measure(&mut self,t:&str,_:figleaf::text::Style)->Result<figleaf::text::Metrics,figleaf::Error>{Ok(figleaf::text::Metrics{advance:t.chars().count() as f64*10.,ascent:10.,descent:3.,baseline:10.,glyphs:1,lines:1})}
+        fn measure_runs(&mut self,r:&[figleaf::text::TextRun])->Result<figleaf::text::Metrics,figleaf::Error>{Ok(figleaf::text::Metrics{advance:r.iter().map(|r|r.text.chars().count()).sum::<usize>() as f64*10.,ascent:10.,descent:3.,baseline:10.,glyphs:1,lines:1})}
+        fn natural_line_height(&mut self,_:figleaf::text::Style)->Result<f32,figleaf::Error>{Ok(13.)}
+    }`;
+// Live layers of Abner's pipeline: a hint in a plain frame, which Figma calls
+// FIXED, and a name in a row, which it calls FILL. Both hug their words there.
+test('auto-width text sizes to its words whatever its layout sizing reads',async()=>{
+  const {exportSnapshot}=require('./cli.js');
+  const live=async name=>{const r=await exportSnapshot(structuredClone(require(name)),{hostFonts:true,inputs:true});assert.equal(r.errors.length,0,JSON.stringify(r.errors));return r.code;};
+  const wire=await live('./live-wire-snapshot.json'), output=await live('./live-node-snapshot.json');
+  compileAndRun(wire,wide+`
+    let a=selection_layout([None,None],&Inputs::default(),[0],&mut Wide).unwrap();
+    let b=selection_layout([None,None],&Inputs{hint:"Add a processor here",..Default::default()},[0],&mut Wide).unwrap();
+    assert_eq!((a[node::HINT].x,a[node::HINT].y,a[node::HINT].w),(44.,0.5,80.));
+    assert_eq!((b[node::HINT].x,b[node::HINT].w,b[node::ROOT].w),(44.,200.,244.));`,'live-wire');
+  compileAndRun(output,wide+`
+    let a=selection_layout([None,None],&Inputs::default(),[0,1],&mut Wide).unwrap();
+    let b=selection_layout([None,None],&Inputs{name:"Out",..Default::default()},[0,1],&mut Wide).unwrap();
+    assert_eq!((a[node::NAME].w,b[node::NAME].w),(70.,30.));
+    assert_eq!((b[node::SUMMARY].x,b[node::SUMMARY].h),(a[node::SUMMARY].x-40.,a[node::NAME].h));`,'live-node');
+});
+test('text sizing outside auto layout: auto height, and the side it grows from',()=>{
+  const row=node({id:'4:2',name:'Row',type:'FRAME',width:10,height:10,layoutMode:'HORIZONTAL',layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED',children:[]});
+  const plain=props=>node({id:'4:1',name:'Card',type:'FRAME',width:200,height:80,layoutMode:'NONE',children:[row,text({id:'4:3',name:'Body',width:90,height:16,relativeTransform:[[1,0,8],[0,1,8]],layoutSizingHorizontal:'FIXED',layoutSizingVertical:'FIXED',...props})]});
+  const tall=exportHierarchy([plain({textAutoResize:'HEIGHT'})]);assert.deepEqual(tall.errors,[]);
+  assert.match(tall.code,/Node::fixed\(\[90\.0, 16\.0\]\)\.width\(Sizing::Fixed\)\.height\(Sizing::Hug\)/);
+  assert.deepEqual(exportHierarchy([plain({textAutoResize:'WIDTH_AND_HEIGHT'})]).errors,[]);
+  for(const textAlignHorizontal of ['CENTER','RIGHT']) {
+    const r=exportHierarchy([plain({textAutoResize:'WIDTH_AND_HEIGHT',textAlignHorizontal})]);
+    assert.equal(r.code,null);assert.match(r.errors[0].message,/auto-layout parent/);
+    assert.deepEqual(exportHierarchy([plain({textAutoResize:'NONE',textAlignHorizontal})]).errors,[]);
+  }
+});
+
+test('item mapping counts only top-level mask and composite groups',()=>{
+  const root=control();
+  const options={hostIcons:true,compact:true,mapping:true};
+  root.children=[node({id:'m',isMask:true,maskType:'ALPHA'}),node({id:'content'})];
+  const mask=exportHierarchy([root],'SRGB',new Map(),options);
+  assert.deepEqual(mask.errors,[]);
+  assert.match(mask.code,/canvas.masked/);
+  assert.deepEqual(mask.items,[{node:0},{node:1}]);
+  const child=control();
+  child.id='inner';
+  child.opacity=0.4;
+  root.children=[child,node({id:'sibling'})];
+  const group=exportHierarchy([root],'SRGB',new Map(),options);
+  assert.deepEqual(group.errors,[]);
+  assert.match(group.code,/canvas.composite/);
+  assert.deepEqual(group.items,[{node:0}]);
+  assert.equal(group.opacity[1],0.4);
 });

@@ -78,6 +78,10 @@ name = "affine"
 required-features = ["wgpu"]
 
 [[example]]
+name = "branching"
+required-features = ["wgpu"]
+
+[[example]]
 name = "path_strokes"
 required-features = ["wgpu"]
 

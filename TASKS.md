@@ -6,6 +6,26 @@ changes priorities. Extend the library/renderer and plugin together where applic
 Completed implementation notes and comparisons are in the
 [progress archive](docs/progress-archive.md); dated claims there are historical.
 
+[Smaller exports](docs/smaller-exports.md) (2026-12-23): compact layout and
+border generation, host icons, shared imports, item mappings and one-pass
+drawing with hit boxes. Abner uses these for the one-window controls.
+
+Auto-width text sizes to its words (2026-12-23): a text Figma draws at the size
+of its words exports although its layout sizing reads fixed or fill, instead of
+being refused. Checked on two live layers of Abner's pipeline
+(`live-wire-snapshot.json`, `live-node-snapshot.json`): Figma's sizes equal their
+words'. Auto-height text in a plain frame follows the same rule, synthetic only.
+
+Empty frames take a size (2026-12-23): a selected frame with nothing visible in
+it exports `selection_layout` and a `size` like any other, instead of its
+authored size only. Tests synthetic. Found on Abner's timeline.
+
+Inputs, names and branches (2026-12-23): `export --inputs` lets the app pass
+each text and icon, `node` names the solved boxes, and strokes whose segments
+branch export as centerlines. The branch rule was read from outlines Figma
+resolved for 21 networks and checked against them (`examples/branching.rs`);
+the inputs tests are synthetic. Found on Abner's one-window controls.
+
 See-through colours on sRGB targets (2026-12-20): each translucent shape,
 text run and composite result is drawn with the colour and alpha that give
 Figma's encoded-sRGB blend over black and white, generalising the old
@@ -116,7 +136,8 @@ blend mode.
    share one inverse, and layers are no longer moved out of their scratch.
    **Then:** an unchanged plain shape at unchanged buffer offsets now copies
    last prepare's bytes instead of being encoded (`CachedShape`; textured
-   shapes and shapes with problems are never cached). Unchanged canvases are
+   shapes and shapes with problems are never cached). An entry is dropped as
+   soon as its place holds anything else, since its bytes last one prepare. Unchanged canvases are
    8–11× faster than before either pass (a plain rect ~0.07 µs, the drawer
    1.8 µs); a canvas whose every shape changes each frame pays ~40% more than
    without the cache (0.26 → 0.36 µs per shape) for the compare and clone.
@@ -128,7 +149,8 @@ blend mode.
      (`src/text.rs`) is unused without `text-coretext`. Fix it and add that
      feature combination to the checks in AGENTS.md and to CI.
    - Cold `Renderer::new` takes about 300–350 ms, mostly pipeline creation.
-   - Scope textures are the full target size even for a small composite or mask.
+   - Mask textures are the full target size even for a small mask. (Composites
+     take only the area they reach since 2026-12-23.)
    - Text has no glyph atlas; time changing text before deciding on one.
    - Vector coverage is recomputed per fragment every frame.
 
@@ -160,7 +182,7 @@ blend mode.
    fixtures unchanged.
 
 7. **Remaining paint and geometry exceptions.** Prioritize cases blocking real
-   designs: branching/isolated stroke networks, rounded vector vertices,
+   designs: isolated stroke vertices, dashed or inside/outside branching strokes, rounded vector vertices,
    per-vertex joins and per-region paints; unequal dashed borders and remaining
    primitive effects; progressive/duplicate blurs and background blur on
    groups/text/lines; vector-mask sources requiring resolved outlines; image

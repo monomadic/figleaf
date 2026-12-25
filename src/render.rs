@@ -106,7 +106,7 @@ struct MaskSlot {
 /// detection).
 enum Draw {
     Composite(wgpu::BindGroup, u64),
-    Scope(wgpu::BindGroup, u64),
+    Scope(composite::Scope),
     Shapes(Range<u32>),
     Image(Range<u32>, wgpu::BindGroup, u64),
     Text(u32, wgpu::BindGroup, u64),
@@ -263,7 +263,7 @@ pub struct Renderer {
     shared: Shared,
     composite_pipeline: wgpu::RenderPipeline,
     scope_pipeline: wgpu::RenderPipeline,
-    scope_cache: Pool<composite::Key, (wgpu::BindGroup, u64)>,
+    scope_cache: Pool<composite::Key, composite::Scope>,
     rich_cache: Pool<(crate::Text, f32), Result<crate::Composite, Error>>,
     /// Laid-out text drawn as plain shapes, by text (box at the origin where
     /// it can be moved) and scale.
@@ -1511,7 +1511,7 @@ impl Renderer {
                 .flat_map(|(item, draws)| {
                     draws.iter().map(move |d| match d {
                         Draw::Image(r, _, id) => [item as u64, 5, *id, u64::from(r.start)],
-                        Draw::Scope(_, id) => [item as u64, 6, *id, 0],
+                        Draw::Scope(scope) => [item as u64, 6, scope.id, 0],
                         Draw::Composite(_, id) => [item as u64, 4, *id, 0],
                         Draw::Shapes(r) => [item as u64, 1, u64::from(r.start), u64::from(r.end)],
                         Draw::Text(instance, _, id) => [item as u64, 2, u64::from(*instance), *id],
@@ -1838,11 +1838,9 @@ impl Renderer {
                     pass.set_vertex_buffer(0, self.shapes.buffer.slice(..));
                     pass.draw(0..6, range.clone());
                 }
-                Draw::Scope(group, _) => {
+                Draw::Scope(scope) => {
                     flush(pass, &mut run);
-                    pass.set_pipeline(&self.scope_pipeline);
-                    pass.set_bind_group(0, group, &[]);
-                    pass.draw(0..3, 0..1);
+                    scope.draw(&self.scope_pipeline, pass);
                 }
                 Draw::Composite(group, _) => {
                     flush(pass, &mut run);

@@ -4,6 +4,19 @@
 #[allow(unused_imports)]
 use figleaf::{Canvas, Rect, Shape, Text, Shadow, StrokeAlign, Gradient, LinearGradient, VectorPath, WindingRule, Transform, StrokeCap, StrokeJoin, ArcData, Clip, Mask, MaskType, Paint, Image, ImagePaint, ImageScaleMode, Pattern, TileType, PatternAlignment, Composite, BlendMode};
 use figleaf::layout::{Node, Sizing, Tree, Align as LayoutAlign};
+/// Which box of `selection_layout` is which layer.
+pub mod node {
+    #![allow(dead_code)]
+    pub const ROOT: usize = 0;
+    pub const TOP_LEFT: usize = 1;
+    pub const TOP_RIGHT: usize = 2;
+    pub const CENTER: usize = 3;
+    pub const STRETCH: usize = 4;
+    pub const SCALE: usize = 5;
+    pub const NESTED_CONSTRAINED_AUTO_LAYOUT: usize = 6;
+    pub const FLOW: usize = 7;
+    pub const ABSOLUTE_BOTTOM_RIGHT: usize = 8;
+}
 // None uses authored/hug root sizing. Some(size) supplies a root size, clamped to min/max.
 pub fn selection_layout(size: Option<[f32; 2]>) -> Result<[Rect; 9], figleaf::Error> {
     // Temporary constraint validation [535:553]

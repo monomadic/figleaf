@@ -1241,6 +1241,44 @@ fn fitted_dashes_preserve_caps_corners_alpha_and_cache() {
     assert!(i.rgba.iter().all(|v| *v == 0));
 }
 
+/// Both canvases come from Figma's own data (plugin/branching-reference.json):
+/// the exported centerlines, and the outlines Figma resolved for them.
+#[test]
+fn branching_strokes_draw_what_figma_outlined() {
+    mod generated {
+        include!("../examples/generated/branching.rs");
+    }
+    #[allow(clippy::approx_constant)] // outlines at 45 degrees
+    mod reference {
+        include!("../examples/generated/branching_expected.rs");
+    }
+    let (mut actual, mut expected) = (Canvas::new(), Canvas::new());
+    generated::draw_selection(&mut actual);
+    reference::draw_selection(&mut expected);
+    let gpu = Gpu::new();
+    let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    for scale in [1u32, 4] {
+        let size = [320 * scale, 290 * scale];
+        let mut shot = |c: &Canvas| {
+            let image = gpu.render(&mut renderer, c, size, scale as f32, [1.; 4], &mut NoText);
+            assert!(renderer.problems().is_empty(), "{:?}", renderer.problems());
+            image
+        };
+        let (a, b) = (shot(&actual), shot(&expected));
+        let mut worst = (0, 0, 0);
+        for y in 0..size[1] {
+            for x in 0..size[0] {
+                let (p, q) = (a.pixel(x, y), b.pixel(x, y));
+                let most = (0..4).map(|i| p[i].abs_diff(q[i])).max().unwrap();
+                worst = worst.max((most, x, y));
+            }
+        }
+        // A sample point exactly on a 45 degree edge may fall either way, a
+        // quarter of a pixel; a missing corner or cap differs fully.
+        assert!(worst.0 <= 64, "{worst:?} at scale {scale}");
+    }
+}
+
 #[test]
 fn endpoints_are_independent_and_triangle_shaft_is_trimmed() {
     use figleaf::{StrokeCap, Transform, VectorPath, WindingRule};
@@ -2202,6 +2240,80 @@ fn isolated_and_pass_through_blends_and_masks_use_the_enclosing_backdrop() {
     let image = draw(&c);
     assert_eq!(image.pixel(20, 20), [128, 0, 0, 255]);
     assert_eq!(image.pixel(70, 20), RED);
+}
+/// A group with shadows, or with a layer blur, about `at` and at an angle; `corners` also puts a dot in two corners of `size`.
+fn effects_group(at: f32, corners: Option<f32>, blur: Option<f32>) -> Canvas {
+    use figleaf::{Composite, Transform};
+    let (sin, cos) = 30f32.to_radians().sin_cos();
+    let turned = Transform::new([[cos, -sin, at], [sin, cos, at]]);
+    let mut content = Canvas::new();
+    for x in [-20., 4.] {
+        content.shape(
+            Shape::rect(Rect::new(x, -12., 16., 24.))
+                .fill(hexa(0x3366ffcc))
+                .transform(turned),
+        );
+    }
+    if let Some(size) = corners {
+        for p in [0., size - 1.] {
+            content.shape(Shape::rect(Rect::new(p, p, 1., 1.)).fill(hex(0)));
+        }
+    }
+    let group = Composite::new(content).effect_transform(turned);
+    let group = match blur {
+        // Alone: a shadow's own margin would hide a blur cut short.
+        Some(radius) => group.layer_blur(radius),
+        None => group
+            .shadow(
+                Shadow::drop(hex(0xff0000), [14., -6.], 12.)
+                    .spread(4.)
+                    .show_behind(),
+            )
+            .shadow(Shadow::inner(hex(0x00ff00), [2., 3.], 6.)),
+    };
+    let mut c = Canvas::new();
+    c.composite(group);
+    c
+}
+#[test]
+fn a_composite_is_worked_on_only_where_it_paints_and_loses_nothing_by_it() {
+    let gpu = Gpu::new();
+    for scale in [1., 1.5, 2.] {
+        for blur in [None, Some(8.)] {
+            // The dots make the whole target the group's own area.
+            let [near, whole] = [None, Some(240.)].map(|corners| {
+                let mut renderer = Renderer::new(&gpu.device, gpu.format);
+                let c = effects_group(120., corners, blur);
+                let px = (240. * scale) as u32;
+                let image = gpu.render(&mut renderer, &c, [px; 2], scale, [0.; 4], &mut NoText);
+                assert!(renderer.problems().is_empty());
+                image
+            });
+            let [lo, hi] = [50., 190.].map(|v: f32| (v * scale) as u32);
+            assert!((lo..hi).any(|x| near.pixel(x, (120. * scale) as u32) != CLEAR));
+            for (x, y) in (lo..hi).flat_map(|y| (lo..hi).map(move |x| (x, y))) {
+                let [a, b] = [near.pixel(x, y), whole.pixel(x, y)];
+                // One level: smaller coordinates round differently in f32.
+                assert!(
+                    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1),
+                    "{a:?} is not {b:?} at {x},{y}, scale {scale}, blur {blur:?}"
+                );
+            }
+        }
+    }
+}
+#[test]
+fn a_small_shadowed_group_draws_in_a_window_of_any_size() {
+    let gpu = Gpu::new();
+    let c = effects_group(120., None, None);
+    let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    let small = gpu.render(&mut renderer, &c, [480, 480], 2., [0.; 4], &mut NoText);
+    let large = gpu.render(&mut renderer, &c, [5120, 2880], 2., [0.; 4], &mut NoText);
+    assert!(renderer.problems().is_empty());
+    for (x, y) in (0..480).flat_map(|y| (0..480).map(move |x| (x, y))) {
+        assert_eq!(small.pixel(x, y), large.pixel(x, y));
+    }
+    assert_eq!(large.pixel(2560, 1440), CLEAR);
 }
 #[test]
 fn composite_shadows_preserve_holes_clips_and_failed_input_cache() {
@@ -4058,4 +4170,22 @@ fn laid_out_text_draws_in_place_keeps_its_index_and_moves_for_free() {
     gpu.render(&mut renderer, &bad, size, 1., [0.; 4], &mut backend);
     assert_eq!(renderer.problems().len(), 1);
     assert_eq!(renderer.problems()[0].item, 1);
+}
+
+#[test]
+fn a_shape_is_not_reused_across_a_composite_in_its_place() {
+    let gpu = Gpu::new();
+    let mut r = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+    let mut show = |c: &Canvas| gpu.render(&mut r, c, [100, 60], 1., [0.; 4], &mut NoText);
+    let red = || Shape::rect(Rect::new(10., 10., 20., 20.)).fill(hex(0xFF0000));
+    let blue = || Shape::rect(Rect::new(50., 10., 20., 20.)).fill(hex(0x0000FF));
+    let mut plain = Canvas::new();
+    plain.shape(red());
+    show(&plain);
+    let mut other = Canvas::new();
+    other.composite(figleaf::Composite::new(Canvas::new()).opacity(0.5));
+    other.shape(blue());
+    show(&other);
+    let i = show(&plain);
+    assert_eq!((i.pixel(15, 15), i.pixel(55, 15)), (RED, CLEAR));
 }

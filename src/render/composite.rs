@@ -20,13 +20,13 @@ pub(super) fn pipeline(
         layout: None,
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some("vs"),
+            entry_point: Some(if present { "vs_present" } else { "vs" }),
             compilation_options: Default::default(),
             buffers: &[],
         },
         fragment: Some(wgpu::FragmentState {
             module: &shader,
-            entry_point: Some("fs"),
+            entry_point: Some(if present { "fs_present" } else { "fs" }),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
@@ -45,6 +45,27 @@ pub(super) fn pipeline(
 struct Surface {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
+}
+/// What a scope presents, kept with its cache key.
+#[derive(Clone)]
+pub(super) struct Scope {
+    group: wgpu::BindGroup,
+    pub(super) id: u64,
+    /// The target pixels it covers.
+    region: Rect,
+}
+impl Scope {
+    pub(super) fn draw(&self, pipeline: &wgpu::RenderPipeline, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &self.group, &[]);
+        pass.draw(0..6, 0..1);
+    }
+}
+fn join(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.union(b)),
+        (a, b) => a.or(b),
+    }
 }
 struct Engine<'a> {
     device: &'a wgpu::Device,
@@ -86,14 +107,7 @@ impl Engine<'_> {
         self.report.changed = true;
         Ok(Surface { texture, view })
     }
-    fn group(
-        &mut self,
-        pipeline: &wgpu::RenderPipeline,
-        s: &Surface,
-        b: &Surface,
-        mask: &Surface,
-        values: [f32; 24],
-    ) -> wgpu::BindGroup {
+    fn parameters(&mut self, values: [f32; 24]) -> wgpu::Buffer {
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("figleaf composite parameters"),
             size: 96,
@@ -103,6 +117,17 @@ impl Engine<'_> {
         self.queue
             .write_buffer(&buffer, 0, &values.map(f32::to_le_bytes).concat());
         self.report.uploaded_bytes += 96;
+        buffer
+    }
+    fn group(
+        &mut self,
+        pipeline: &wgpu::RenderPipeline,
+        s: &Surface,
+        b: &Surface,
+        mask: &Surface,
+        values: [f32; 24],
+    ) -> wgpu::BindGroup {
+        let buffer = self.parameters(values);
         let sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -127,6 +152,35 @@ impl Engine<'_> {
                 wgpu::BindGroupEntry {
                     binding: 3,
                     resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: buffer.as_entire_binding(),
+                },
+            ],
+        })
+    }
+    /// Binds a finished scope for drawing over `region` of the host's target.
+    fn presented(
+        &mut self,
+        pipeline: &wgpu::RenderPipeline,
+        out: &Surface,
+        region: Rect,
+        target: [u32; 2],
+        linear: bool,
+    ) -> wgpu::BindGroup {
+        let mut p = [0.; 24];
+        p[1] = f32::from(linear);
+        p[4..6].copy_from_slice(&target.map(|v| v as f32));
+        p[16..20].copy_from_slice(&[region.x, region.y, region.w, region.h]);
+        let buffer = self.parameters(p);
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&out.view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
@@ -207,10 +261,7 @@ impl Engine<'_> {
         self.queue.submit([encoder.finish()]);
         Ok(out)
     }
-    fn ordinary(&mut self, canvas: &Canvas, out: &Surface) -> Result<(), Error> {
-        if canvas.items().is_empty() {
-            return Ok(());
-        }
+    fn prepared(&mut self, canvas: &Canvas) -> Result<Renderer, Error> {
         let mut renderer = Renderer::with_pipelines(
             self.device,
             wgpu::TextureFormat::Rgba8Unorm,
@@ -229,6 +280,13 @@ impl Engine<'_> {
         if let Some(problem) = renderer.problems().first() {
             return Err(Error(problem.reason));
         }
+        Ok(renderer)
+    }
+    fn ordinary(&mut self, canvas: &Canvas, out: &Surface) -> Result<(), Error> {
+        if canvas.items().is_empty() {
+            return Ok(());
+        }
+        let renderer = self.prepared(canvas)?;
         let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -248,6 +306,96 @@ impl Engine<'_> {
         }
         self.queue.submit([encoder.finish()]);
         Ok(())
+    }
+    /// The scope an item needs, or `None` where the ordinary renderer draws it.
+    fn scope(&mut self, item: &Item) -> Result<Option<Composite>, Error> {
+        Ok(match item {
+            Item::Composite(c) => Some(c.clone()),
+            Item::Shape(s) if needs_scope(s) => Some(shape_scope(s)?),
+            // Blended glyph paints need this scope's backdrop. Other text
+            // keeps the ordinary cached preparation path.
+            Item::Text(t)
+                if t.stroke_blend_modes
+                    .iter()
+                    .chain(&t.fill_blend_modes)
+                    .chain(t.runs.iter().flat_map(|r| &r.fill_blend_modes))
+                    .any(|mode| *mode != BlendMode::Normal) =>
+            {
+                Some(super::rich::build(t, self.scale, self.text)?)
+            }
+            _ => None,
+        })
+    }
+    /// The target pixels `canvas` paints, from the quads it is drawn with.
+    fn painted(&mut self, canvas: &Canvas, depth: usize) -> Result<Option<Rect>, Error> {
+        if depth > 8 {
+            return Err(Error("composite nesting exceeds eight levels"));
+        }
+        let mut bounds = None;
+        let mut ordinary = Canvas::new();
+        for item in canvas.items() {
+            if let Item::Masked(m) = item {
+                bounds = join(bounds, self.painted(&m.content, depth + 1)?);
+            } else if let Some(c) = self.scope(item)? {
+                bounds = join(bounds, self.reach(&c, depth + 1)?);
+            } else {
+                match item {
+                    Item::Shape(s) => ordinary.shape(s.clone()),
+                    Item::Text(t) => ordinary.text(t.clone()),
+                    Item::Masked(_) | Item::Composite(_) => unreachable!(),
+                };
+            }
+        }
+        if !ordinary.items().is_empty() {
+            let renderer = self.prepared(&ordinary)?;
+            bounds = join(bounds, renderer.painted());
+        }
+        let screen = Rect::new(0., 0., self.target[0] as f32, self.target[1] as f32);
+        Ok(bounds
+            .map(|b| b.intersect(screen))
+            .filter(|b| b.w > 0. && b.h > 0.))
+    }
+    /// The target pixels a composite and its effects can change.
+    fn reach(&mut self, c: &Composite, depth: usize) -> Result<Option<Rect>, Error> {
+        validate_scope(c, self.scale)?;
+        let m = c.effect_transform.0;
+        let scale = self.scale;
+        // A filter's two passes run along the transformed axes.
+        let around = |b: Rect, radius: f32| {
+            let [x, y] = [0, 1].map(|i| radius * scale * (m[i][0].abs() + m[i][1].abs()) + 1.);
+            Rect::new(b.x - x, b.y - y, b.w + 2. * x, b.h + 2. * y)
+        };
+        let mut boundary = None;
+        if let Some((_, clip)) = &c.background_blur {
+            let local = match &clip.geometry {
+                crate::ClipGeometry::RoundedRect { rect, .. } => *rect,
+                crate::ClipGeometry::Paths(paths) => crate::path::bounds(paths)?,
+            };
+            let b = clip.transform.bounds(local);
+            boundary =
+                Some(Rect::new(b.x * scale, b.y * scale, b.w * scale, b.h * scale).inflate(1.));
+        }
+        let filters: Vec<_> = c
+            .shadows
+            .iter()
+            .filter(|s| !s.inner)
+            .map(|s| {
+                let offset =
+                    [0, 1].map(|i| (m[i][0] * s.offset[0] + m[i][1] * s.offset[1]) * scale);
+                (offset, s.spread.max(0.) + s.blur * 1.5)
+            })
+            .collect();
+        let grow = |b: Rect| {
+            let mut all = b;
+            for (offset, radius) in &filters {
+                let s = around(b, *radius);
+                all = all.union(Rect::new(s.x + offset[0], s.y + offset[1], s.w, s.h));
+            }
+            c.layer_blur.map_or(all, |r| around(all, r * 1.5))
+        };
+        // Filter kernels round their radius up to a whole pixel, twice.
+        let content = self.painted(&c.content, depth)?;
+        Ok(join(content.map(|b| grow(b).inflate(2.)), boundary))
     }
     fn run(
         &mut self,
@@ -273,22 +421,7 @@ impl Engine<'_> {
                 out = self.pass(&content, &out, &mask, p)?;
                 continue;
             }
-            let composite = match item {
-                Item::Composite(c) => Some(c.clone()),
-                Item::Shape(s) if needs_scope(s) => Some(shape_scope(s)?),
-                // Blended glyph paints need this scope's backdrop. Other text
-                // keeps the ordinary cached preparation path.
-                Item::Text(t)
-                    if t.stroke_blend_modes
-                        .iter()
-                        .chain(&t.fill_blend_modes)
-                        .chain(t.runs.iter().flat_map(|r| &r.fill_blend_modes))
-                        .any(|mode| *mode != BlendMode::Normal) =>
-                {
-                    Some(super::rich::build(t, self.scale, self.text)?)
-                }
-                _ => None,
-            };
+            let composite = self.scope(item)?;
             if let Some(c) = composite {
                 self.ordinary(&ordinary, &out)?;
                 ordinary.clear();
@@ -660,6 +793,43 @@ pub(super) fn validate(
     Ok(())
 }
 impl Renderer {
+    /// The target pixels the last prepare draws on, from its instances' quads.
+    fn painted(&self) -> Option<Rect> {
+        let floats = |bytes: &[u8]| {
+            let (values, _) = bytes.as_chunks::<4>();
+            values
+                .iter()
+                .map(|v| f32::from_le_bytes(*v))
+                .collect::<Vec<_>>()
+        };
+        let shapes = self
+            .shapes
+            .uploaded
+            .as_chunks::<SHAPE_STRIDE>()
+            .0
+            .iter()
+            .map(|i| {
+                let q = floats(&i[112..128]);
+                Rect::new(q[0], q[1], q[2] - q[0], q[3] - q[1])
+            });
+        let texts =
+            self.texts
+                .uploaded
+                .as_chunks::<TEXT_STRIDE>()
+                .0
+                .iter()
+                .map(|i| {
+                    let v = floats(&i[..80]);
+                    Transform::new([[v[12], v[13], v[14]], [v[16], v[17], v[18]]])
+                        .bounds(Rect::new(v[0], v[1], v[2] - v[0], v[3] - v[1]))
+                });
+        // Rich text is a scope of its own.
+        let scopes = self.draws.iter().flatten().filter_map(|d| match d {
+            Draw::Scope(scope) => Some(scope.region),
+            _ => None,
+        });
+        shapes.chain(texts).chain(scopes).reduce(Rect::union)
+    }
     #[allow(clippy::too_many_arguments)]
     pub(super) fn prepare_scope(
         &mut self,
@@ -682,10 +852,10 @@ impl Renderer {
                 "root blend requires an enclosing isolated composite canvas",
             ));
         }
-        if let Some((group, id)) = self.scope_cache.find(index, |k| {
+        if let Some(scope) = self.scope_cache.find(index, |k| {
             k.snapshot == *c && k.target == target && k.scale == scale
         }) {
-            self.draws[index].push(Draw::Scope(group.clone(), *id));
+            self.draws[index].push(Draw::Scope(scope.clone()));
             return Ok(());
         }
         let signature = format!("{c:?}:{target:?}:{scale}");
@@ -698,12 +868,6 @@ impl Renderer {
             validate_scope(c, scale)?;
             validate(&c.content, 0, &mut 0, scale)?;
             masked::validate(&c.content, 0, &mut 0)?;
-            if target
-                .iter()
-                .any(|v| *v > device.limits().max_texture_dimension_2d)
-            {
-                return Err(Error("composite target exceeds texture limits"));
-            }
             let operation = self
                 .shared
                 .lock()
@@ -723,17 +887,43 @@ impl Renderer {
                 pixels: 0,
                 sample_work: 0,
             };
+            // Every texture and filter pass is the size of what the scope can
+            // change, so a small group costs the same in any window.
+            let screen = Rect::new(0., 0., target[0] as f32, target[1] as f32);
+            let r = engine.reach(c, 0)?.unwrap_or_default().intersect(screen);
+            // Even: edges are antialiased from differences across 2 x 2 pixels,
+            // which must group as they do in the whole target.
+            let [x, y] = [r.x, r.y].map(|v| (v / 2.).floor() * 2.);
+            let size = [(r.x + r.w).ceil() - x, (r.y + r.h).ceil() - y].map(|v| v.max(1.));
+            let region = Rect::new(x, y, size[0], size[1]);
+            engine.target = size.map(|v| v as u32);
+            if engine
+                .target
+                .iter()
+                .any(|v| *v > device.limits().max_texture_dimension_2d)
+            {
+                return Err(Error("composite target exceeds texture limits"));
+            }
+            let mut moved = Canvas::new();
+            moved.composite(c.clone());
+            moved.translate([-x / scale, -y / scale]);
+            let Some(Item::Composite(moved)) = moved.items().first() else {
+                unreachable!()
+            };
             let clear = engine.start(None)?;
-            let out = engine.compose(c, &clear, 0)?;
-            let mut p = [0.; 24];
-            p[0] = 5.;
-            p[1] = f32::from(self.linear);
-            Ok(engine.group(&self.scope_pipeline, &out, &out, &out, p))
+            let out = engine.compose(moved, &clear, 0)?;
+            let group = engine.presented(&self.scope_pipeline, &out, region, target, self.linear);
+            Ok((group, region))
         })();
         match result {
-            Ok(group) => {
+            Ok((group, region)) => {
                 self.next_mask += 1;
                 self.failed_scopes.remove(&index);
+                let scope = Scope {
+                    group,
+                    id: self.next_mask,
+                    region,
+                };
                 self.scope_cache.insert(
                     index,
                     Key {
@@ -741,9 +931,9 @@ impl Renderer {
                         target,
                         scale,
                     },
-                    (group.clone(), self.next_mask),
+                    scope.clone(),
                 );
-                self.draws[index].push(Draw::Scope(group, self.next_mask));
+                self.draws[index].push(Draw::Scope(scope));
                 Ok(())
             }
             Err(e) => {

@@ -3,7 +3,7 @@
  *
  *   node plugin/cli.js request <node-id> [part]   code for one Figma API call
  *   node plugin/cli.js join <part.json>... > snapshot.json
- *   node plugin/cli.js export [--host-fonts] <snapshot.json> > component.rs
+ *   node plugin/cli.js export [--host-fonts] [--inputs] [--host-icons] [--compact] [--json [--module-body]] <snapshot.json> > component.rs
  *   node plugin/cli.js subtree [--own] <snapshot.json> <node-id> > part.json
  *
  * `request` prints plugin/snapshot.js plus the one line that runs it; an
@@ -62,7 +62,7 @@ function forgetMissingFonts(n) {
 // Rust for a snapshot object: `{code, errors}`, as the plugin reports it. A
 // bare node (the older `*-reference.json` fixtures) is accepted as a
 // snapshot with no variables or pattern sources.
-async function exportSnapshot(snapshot, { hostFonts = false } = {}) {
+async function exportSnapshot(snapshot, { hostFonts = false, ...options } = {}) {
   const envelope = snapshot && snapshot.figleafSnapshot !== undefined
     ? snapshot
     : { figleafSnapshot: 1, colorProfile: 'SRGB', root: snapshot, variables: {}, sources: {} };
@@ -96,7 +96,7 @@ async function exportSnapshot(snapshot, { hostFonts = false } = {}) {
     },
   };
   const decode = () => { throw Error('The CLI cannot decode images; export this hierarchy with the plugin.'); };
-  return exportWithAssets([root], envelope.colorProfile || 'SRGB', api, decode);
+  return exportWithAssets([root], envelope.colorProfile || 'SRGB', api, decode, options);
 }
 
 // One node of a snapshot as a snapshot of its own: what `request <node-id>`
@@ -159,10 +159,16 @@ function requestCode(nodeId, part = 0) {
 const usage = `usage:
   node plugin/cli.js request <node-id> [part]      print the code for one use_figma call
   node plugin/cli.js join <part.json>...           join saved parts into one snapshot (stdout)
-  node plugin/cli.js export [--host-fonts] <snapshot.json>
+  node plugin/cli.js export [--host-fonts] [--inputs] [--host-icons] [--compact] [--json [--module-body]] <snapshot.json>
                                                    print the Rust for a snapshot (stdout);
                                                    --host-fonts exports text whose font
-                                                   Figma lacked where the snapshot ran
+                                                   Figma lacked where the snapshot ran;
+                                                   --inputs lets the app set each text
+                                                   and icon
+  --host-icons   require icon canvases and omit fallback artwork (implies --inputs)
+  --compact      omit defaults and return solved boxes from draw_with_layout
+  --json         include item mapping, node IDs, opacities and fonts
+  --module-body  provide shared imports separately in JSON for sibling modules
   node plugin/cli.js subtree [--own] <snapshot.json> <node-id>
                                                    one node of a snapshot as its own snapshot;
                                                    --own leaves its children out`;
@@ -187,11 +193,17 @@ async function main(argv) {
       return 0;
     }
   }
-  const hostFonts = command === 'export' && args[0] === '--host-fonts';
-  if (hostFonts) args.shift();
-  if (command === 'export' && args.length === 1) {
-    const result = await exportSnapshot(JSON.parse(fs.readFileSync(args[0], 'utf8')), { hostFonts });
-    if (result.code) { process.stdout.write(result.code); return 0; }
+  const flag = name => {
+    const at = command === 'export' ? args.indexOf(name) : -1;
+    if (at >= 0) args.splice(at, 1);
+    return at >= 0;
+  };
+  const hostFonts = flag('--host-fonts'), inputs = flag('--inputs');
+  const hostIcons = flag('--host-icons'), compact = flag('--compact');
+  const mapping = flag('--json'), moduleBody = flag('--module-body');
+  if (command === 'export' && args.length === 1 && (!moduleBody || mapping)) {
+    const result = await exportSnapshot(JSON.parse(fs.readFileSync(args[0], 'utf8')), { hostFonts, inputs, hostIcons, compact, mapping, moduleBody });
+    if (result.code) { process.stdout.write(mapping ? JSON.stringify(result) + '\n' : result.code); return 0; }
     for (const e of result.errors) process.stderr.write(`${e.path}${e.nodeId ? ` [${e.nodeId}]` : ''}: ${e.message}\n`);
     return 1;
   }

@@ -4,6 +4,27 @@
 #[allow(unused_imports)]
 use figleaf::{Canvas, Rect, Shape, Text, Shadow, StrokeAlign, Gradient, LinearGradient, VectorPath, WindingRule, Transform, StrokeCap, StrokeJoin, ArcData, Clip, Mask, MaskType, Paint, Image, ImagePaint, ImageScaleMode, Pattern, TileType, PatternAlignment, Composite, BlendMode};
 use figleaf::layout::{Node, Sizing, Tree, Align as LayoutAlign};
+/// Which box of `selection_layout` is which layer.
+pub mod node {
+    #![allow(dead_code)]
+    pub const ROOT: usize = 0;
+    pub const HEADER_COMPETING_LIMITS: usize = 1;
+    pub const FIXED_ICON: usize = 2;
+    pub const FILL_WITH_MINIMUM: usize = 3;
+    pub const FILL_WITH_MAXIMUM: usize = 4;
+    pub const BODY_FILL_ROW: usize = 5;
+    pub const SIDEBAR: usize = 6;
+    pub const SIDEBAR_FIXED_HEIGHT: usize = 7;
+    pub const SIDEBAR_FILL_HEIGHT: usize = 8;
+    pub const MAIN_FILL_COLUMN: usize = 9;
+    pub const NESTED_HUG_ROW: usize = 10;
+    pub const HUG_SHORT: usize = 11;
+    pub const HUG_TALL: usize = 12;
+    pub const MAIN_REMAINING_SPACE: usize = 13;
+    pub const PLAIN_FOOTER: usize = 14;
+    pub const PINNED_FOOTER_CHILD: usize = 15;
+    pub const ABSOLUTE_BADGE: usize = 16;
+}
 // None uses authored/hug root sizing. Some(size) supplies a root size, clamped to min/max.
 pub fn selection_layout(size: Option<[f32; 2]>) -> Result<[Rect; 17], figleaf::Error> {
     // Temporary responsive layout validation [518:553]

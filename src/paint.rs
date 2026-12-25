@@ -1512,6 +1512,20 @@ impl Canvas {
     pub fn clear(&mut self) {
         self.items.clear();
     }
+    /// Paint a frame below its children and return its inside border for the
+    /// caller to draw above them. Shadows belong to the background only.
+    pub fn frame_background(&mut self, mut frame: Shape) -> Shape {
+        let mut border = frame.clone();
+        border.fills.clear();
+        border.fill_blend_modes.clear();
+        border.shadows.clear();
+        frame.stroke = None;
+        frame.stroke_weights = None;
+        frame.stroke_paints.clear();
+        frame.stroke_blend_modes.clear();
+        self.shape(frame);
+        border
+    }
     pub fn shape(&mut self, shape: Shape) -> &mut Self {
         self.items.push(Item::Shape(shape));
         self
@@ -1551,10 +1565,27 @@ impl Canvas {
         self
     }
 
+    /// Clips everything on this canvas to `clip` as well, as a Figma frame
+    /// that clips its content does. Masks keep their own extent; the content
+    /// they show is clipped.
+    pub fn intersect_clip(&mut self, clip: crate::Clip) -> &mut Self {
+        for item in &mut self.items {
+            match item {
+                Item::Shape(s) => s.clips.push(clip.clone()),
+                Item::Text(t) => t.clips.push(clip.clone()),
+                Item::Composite(c) => c.clips.push(clip.clone()),
+                Item::Masked(m) => {
+                    m.content.intersect_clip(clip.clone());
+                }
+            }
+        }
+        self
+    }
+
     /// Composes a translation onto every item's local-to-canvas transform and
     /// onto each clip's own transform, which is how every kind of item places
     /// itself.
-    fn translate(&mut self, by: [f32; 2]) {
+    pub(crate) fn translate(&mut self, by: [f32; 2]) {
         let moved = Transform::translation(by[0], by[1]);
         let clip = |c: &mut crate::Clip| c.transform = moved.compose(c.transform);
         for item in &mut self.items {

@@ -5,7 +5,7 @@
   :root { font: 12px/1.5 system-ui, sans-serif; color: var(--figma-color-text, #222); background: var(--figma-color-bg, #fff); }
   body { margin: 20px; display: flex; flex-direction: column; height: calc(100vh - 40px); gap: 12px; }
   h1 { font-size: 18px; margin: 0; } p { margin: 0; } .muted { color: var(--figma-color-text-secondary, #666); }
-  .toolbar { display: flex; gap: 8px; align-items: center; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   button { border: 1px solid var(--figma-color-border, #bbb); border-radius: 5px; padding: 8px 12px; background: var(--figma-color-bg, #fff); color: inherit; cursor: pointer; }
   #generate { background: #1769e0; color: white; border-color: #1769e0; }
   button:disabled { opacity: .45; cursor: default; }
@@ -16,7 +16,7 @@
 <h1>figleaf → Rust</h1>
 <p class="muted">Export the selected hierarchy as Rust. Supported auto layout adapts to the size supplied by your app; other hierarchies keep their current geometry. This plugin only displays code.</p>
 <p id="selection">Select one frame, component, or shape.</p>
-<div class="toolbar"><button id="generate" disabled>Generate Rust</button><button id="copy" disabled>Copy code</button></div>
+<div class="toolbar"><button id="generate" disabled>Generate Rust</button><button id="copy" disabled>Copy code</button><label title="Generates an Inputs struct: each text and icon by its layer name, with the design’s own as the default."><input id="inputs" type="checkbox"> App inputs</label><label title="Supply all icons, with no fallback artwork. Includes app inputs."><input id="host-icons" type="checkbox"> Host icons</label><label title="Skip default setters and return hit boxes with draw_with_layout."><input id="compact" type="checkbox"> Compact</label></div>
 <p id="status" role="status" aria-live="polite">Select exactly one hierarchy root.</p>
 <textarea id="code" aria-label="Generated Rust code" readonly spellcheck="false" placeholder="Generated Rust will appear here."></textarea>
 <div id="errors" hidden><ul id="error-list"></ul></div>
@@ -27,7 +27,7 @@
   const status = document.getElementById('status');
   const errors = document.getElementById('errors');
   let revision = -1;
-  generate.onclick = () => { copy.disabled = true; output.value = ''; errors.hidden = true; output.hidden = false; document.getElementById('error-list').replaceChildren(); status.className = ''; status.textContent = 'Validating hierarchy…'; parent.postMessage({ pluginMessage: { type: 'generate' } }, '*'); };
+  generate.onclick = () => { copy.disabled = true; output.value = ''; errors.hidden = true; output.hidden = false; document.getElementById('error-list').replaceChildren(); status.className = ''; status.textContent = 'Validating hierarchy…'; parent.postMessage({ pluginMessage: { type: 'generate', inputs: document.getElementById('inputs').checked, hostIcons: document.getElementById('host-icons').checked, compact: document.getElementById('compact').checked } }, '*'); };
   copy.onclick = async () => {
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(output.value);

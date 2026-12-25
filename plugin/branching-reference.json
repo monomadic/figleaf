@@ -1,0 +1,2968 @@
+{
+ "visible": true,
+ "opacity": 1,
+ "blendMode": "NORMAL",
+ "effects": [],
+ "id": "9:1",
+ "name": "Branching strokes",
+ "type": "FRAME",
+ "relativeTransform": [
+  [
+   1,
+   0,
+   0
+  ],
+  [
+   0,
+   1,
+   0
+  ]
+ ],
+ "width": 320,
+ "height": 290,
+ "fills": [
+  {
+   "type": "SOLID",
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "color": {
+    "r": 1,
+    "g": 1,
+    "b": 1
+   }
+  }
+ ],
+ "strokes": [],
+ "clipsContent": false,
+ "cornerSmoothing": 0,
+ "topLeftRadius": 0,
+ "topRightRadius": 0,
+ "bottomLeftRadius": 0,
+ "bottomRightRadius": 0,
+ "children": [
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:2",
+   "name": "T NONE MITER",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     12
+    ],
+    [
+     0,
+     1,
+     12
+    ]
+   ],
+   "width": 40,
+   "height": 20,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "MITER",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 0 L0 2 L20 2 L20 0 L20 -2 L0 -2 L0 0 Z M20 0 L20 2 L40 2 L40 0 L40 -2 L20 -2 L20 0 Z M20 0 L18 0 L18 20 L20 20 L22 20 L22 0 L20 0 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:3",
+   "name": "X NONE MITER",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     72
+    ],
+    [
+     0,
+     1,
+     12
+    ]
+   ],
+   "width": 40,
+   "height": 40,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "MITER",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 0 L-1.41421 1.41421 L18.5858 21.4142 L20 20 L21.4142 18.5858 L1.41421 -1.41421 L0 0 Z M20 20 L18.5858 21.4142 L38.5858 41.4142 L40 40 L41.4142 38.5858 L21.4142 18.5858 L20 20 Z M40 0 L38.5858 -1.41421 L18.5858 18.5858 L20 20 L21.4142 21.4142 L41.4142 1.41421 L40 0 Z M20 20 L18.5858 18.5858 L-1.41421 38.5858 L0 40 L1.41421 41.4142 L21.4142 21.4142 L20 20 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 40,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 40,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:4",
+   "name": "Y NONE MITER",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     132
+    ],
+    [
+     0,
+     1,
+     12
+    ]
+   ],
+   "width": 40,
+   "height": 35,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "MITER",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 0 L-0.894427 1.78885 L19.1056 11.7889 L20 10 L20.8944 8.21115 L0.894427 -1.78885 L0 0 Z M40 0 L39.1056 -1.78885 L19.1056 8.21115 L20 10 L20.8944 11.7889 L40.8944 1.78885 L40 0 Z M20 10 L18 10 L18 35 L20 35 L22 35 L22 10 L20 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 35,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 2,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:5",
+   "name": "arrow NONE MITER",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     192
+    ],
+    [
+     0,
+     1,
+     12
+    ]
+   ],
+   "width": 30,
+   "height": 20,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "MITER",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M30 10 L31.4142 11.4142 L32.8284 10 L31.4142 8.58579 L30 10 Z M20 0 L18.5858 1.41421 L28.5858 11.4142 L30 10 L31.4142 8.58579 L21.4142 -1.41421 L20 0 Z M30 10 L28.5858 8.58579 L18.5858 18.5858 L20 20 L21.4142 21.4142 L31.4142 11.4142 L30 10 Z M0 10 L0 12 L30 12 L30 10 L30 8 L0 8 L0 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 20,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 30,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:6",
+   "name": "loopTail NONE MITER",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     252
+    ],
+    [
+     0,
+     1,
+     12
+    ]
+   ],
+   "width": 40,
+   "height": 30,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "MITER",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 10 L0 8 L-2 8 L-2 10 L0 10 Z M20 30 L20 32 L22 32 L22 30 L20 30 Z M0 30 L-2 30 L-2 32 L0 32 L0 30 Z M0 10 L0 12 L20 12 L20 10 L20 8 L0 8 L0 10 Z M20 10 L18 10 L18 30 L20 30 L22 30 L22 10 L20 10 Z M20 30 L20 28 L0 28 L0 30 L0 32 L20 32 L20 30 Z M0 30 L2 30 L2 10 L0 10 L-2 10 L-2 30 L0 30 Z M20 10 L20.8944 11.7889 L40.8944 1.78885 L40 0 L39.1056 -1.78885 L19.1056 8.21115 L20 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 30,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 30,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 2,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 0,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:7",
+   "name": "T NONE ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     12
+    ],
+    [
+     0,
+     1,
+     68
+    ]
+   ],
+   "width": 40,
+   "height": 20,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 0 L0 2 L20 2 L20 0 L20 -2 L0 -2 L0 0 Z M20 0 L20 2 L40 2 L40 0 L40 -2 L20 -2 L20 0 Z M20 0 L18 0 L18 20 L20 20 L22 20 L22 0 L20 0 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:8",
+   "name": "X NONE ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     72
+    ],
+    [
+     0,
+     1,
+     68
+    ]
+   ],
+   "width": 40,
+   "height": 40,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 0 L-1.41421 1.41421 L18.5858 21.4142 L20 20 L21.4142 18.5858 L1.41421 -1.41421 L0 0 Z M20 20 L18.5858 21.4142 L38.5858 41.4142 L40 40 L41.4142 38.5858 L21.4142 18.5858 L20 20 Z M40 0 L38.5858 -1.41421 L18.5858 18.5858 L20 20 L21.4142 21.4142 L41.4142 1.41421 L40 0 Z M20 20 L18.5858 18.5858 L-1.41421 38.5858 L0 40 L1.41421 41.4142 L21.4142 21.4142 L20 20 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 40,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 40,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:9",
+   "name": "Y NONE ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     132
+    ],
+    [
+     0,
+     1,
+     68
+    ]
+   ],
+   "width": 40,
+   "height": 35,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 0 L-0.894427 1.78885 L19.1056 11.7889 L20 10 L20.8944 8.21115 L0.894427 -1.78885 L0 0 Z M40 0 L39.1056 -1.78885 L19.1056 8.21115 L20 10 L20.8944 11.7889 L40.8944 1.78885 L40 0 Z M20 10 L18 10 L18 35 L20 35 L22 35 L22 10 L20 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 35,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 2,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:10",
+   "name": "arrow NONE ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     192
+    ],
+    [
+     0,
+     1,
+     68
+    ]
+   ],
+   "width": 30,
+   "height": 20,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M30 10 L31.4142 11.4142 C32.1953 10.6332 32.1953 9.36683 31.4142 8.58579 L30 10 Z M20 0 L18.5858 1.41421 L28.5858 11.4142 L30 10 L31.4142 8.58579 L21.4142 -1.41421 L20 0 Z M30 10 L28.5858 8.58579 L18.5858 18.5858 L20 20 L21.4142 21.4142 L31.4142 11.4142 L30 10 Z M0 10 L0 12 L30 12 L30 10 L30 8 L0 8 L0 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 20,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 30,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:11",
+   "name": "loopTail NONE ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     252
+    ],
+    [
+     0,
+     1,
+     68
+    ]
+   ],
+   "width": 40,
+   "height": 30,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 10 L0 8 C-1.10457 8 -2 8.89543 -2 10 L0 10 Z M20 30 L20 32 C21.1046 32 22 31.1046 22 30 L20 30 Z M0 30 L-2 30 C-2 31.1046 -1.10457 32 4.44089e-16 32 L0 30 Z M0 10 L0 12 L20 12 L20 10 L20 8 L0 8 L0 10 Z M20 10 L18 10 L18 30 L20 30 L22 30 L22 10 L20 10 Z M20 30 L20 28 L0 28 L0 30 L0 32 L20 32 L20 30 Z M0 30 L2 30 L2 10 L0 10 L-2 10 L-2 30 L0 30 Z M20 10 L20.8944 11.7889 L40.8944 1.78885 L40 0 L39.1056 -1.78885 L19.1056 8.21115 L20 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 10,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 30,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 30,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 2,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 0,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:12",
+   "name": "T ROUND ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     12
+    ],
+    [
+     0,
+     1,
+     124
+    ]
+   ],
+   "width": 40,
+   "height": 20,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "ROUND",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 -2 C-1.10457 -2 -2 -1.10457 -2 0 C-2 1.10457 -1.10457 2 0 2 L0 0 L0 -2 Z M40 2 C41.1046 2 42 1.10457 42 0 C42 -1.10457 41.1046 -2 40 -2 L40 0 L40 2 Z M18 20 C18 21.1046 18.8954 22 20 22 C21.1046 22 22 21.1046 22 20 L20 20 L18 20 Z M0 0 L0 2 L20 2 L20 0 L20 -2 L0 -2 L0 0 Z M20 0 L20 2 L40 2 L40 0 L40 -2 L20 -2 L20 0 Z M20 0 L18 0 L18 20 L20 20 L22 20 L22 0 L20 0 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:13",
+   "name": "X ROUND ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     72
+    ],
+    [
+     0,
+     1,
+     124
+    ]
+   ],
+   "width": 40,
+   "height": 40,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "ROUND",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M1.41421 -1.41421 C0.633165 -2.19526 -0.633165 -2.19526 -1.41421 -1.41421 C-2.19526 -0.633165 -2.19526 0.633165 -1.41421 1.41421 L0 0 L1.41421 -1.41421 Z M38.5858 41.4142 C39.3668 42.1953 40.6332 42.1953 41.4142 41.4142 C42.1953 40.6332 42.1953 39.3668 41.4142 38.5858 L40 40 L38.5858 41.4142 Z M41.4142 1.41421 C42.1953 0.633165 42.1953 -0.633165 41.4142 -1.41421 C40.6332 -2.19526 39.3668 -2.19526 38.5858 -1.41421 L40 0 L41.4142 1.41421 Z M-1.41421 38.5858 C-2.19526 39.3668 -2.19526 40.6332 -1.41421 41.4142 C-0.633165 42.1953 0.633165 42.1953 1.41421 41.4142 L0 40 L-1.41421 38.5858 Z M0 0 L-1.41421 1.41421 L18.5858 21.4142 L20 20 L21.4142 18.5858 L1.41421 -1.41421 L0 0 Z M20 20 L18.5858 21.4142 L38.5858 41.4142 L40 40 L41.4142 38.5858 L21.4142 18.5858 L20 20 Z M40 0 L38.5858 -1.41421 L18.5858 18.5858 L20 20 L21.4142 21.4142 L41.4142 1.41421 L40 0 Z M20 20 L18.5858 18.5858 L-1.41421 38.5858 L0 40 L1.41421 41.4142 L21.4142 21.4142 L20 20 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 40,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 40,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:14",
+   "name": "Y ROUND ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     132
+    ],
+    [
+     0,
+     1,
+     124
+    ]
+   ],
+   "width": 40,
+   "height": 35,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "ROUND",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0.894427 -1.78885 C-0.0935298 -2.28283 -1.29488 -1.88238 -1.78885 -0.894427 C-2.28283 0.0935298 -1.88238 1.29488 -0.894427 1.78885 L0 0 L0.894427 -1.78885 Z M40.8944 1.78885 C41.8824 1.29488 42.2828 0.0935298 41.7889 -0.894427 C41.2949 -1.88238 40.0935 -2.28283 39.1056 -1.78885 L40 0 L40.8944 1.78885 Z M18 35 C18 36.1046 18.8954 37 20 37 C21.1046 37 22 36.1046 22 35 L20 35 L18 35 Z M0 0 L-0.894427 1.78885 L19.1056 11.7889 L20 10 L20.8944 8.21115 L0.894427 -1.78885 L0 0 Z M40 0 L39.1056 -1.78885 L19.1056 8.21115 L20 10 L20.8944 11.7889 L40.8944 1.78885 L40 0 Z M20 10 L18 10 L18 35 L20 35 L22 35 L22 10 L20 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 10,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 35,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 2,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:15",
+   "name": "arrow ROUND ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     192
+    ],
+    [
+     0,
+     1,
+     124
+    ]
+   ],
+   "width": 30,
+   "height": 20,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "ROUND",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M21.4142 -1.41421 C20.6332 -2.19526 19.3668 -2.19526 18.5858 -1.41421 C17.8047 -0.633165 17.8047 0.633165 18.5858 1.41421 L20 0 L21.4142 -1.41421 Z M30 10 L31.4142 11.4142 C32.1953 10.6332 32.1953 9.36683 31.4142 8.58579 L30 10 Z M18.5858 18.5858 C17.8047 19.3668 17.8047 20.6332 18.5858 21.4142 C19.3668 22.1953 20.6332 22.1953 21.4142 21.4142 L20 20 L18.5858 18.5858 Z M0 8 C-1.10457 8 -2 8.89543 -2 10 C-2 11.1046 -1.10457 12 0 12 L0 10 L0 8 Z M20 0 L18.5858 1.41421 L28.5858 11.4142 L30 10 L31.4142 8.58579 L21.4142 -1.41421 L20 0 Z M30 10 L28.5858 8.58579 L18.5858 18.5858 L20 20 L21.4142 21.4142 L31.4142 11.4142 L30 10 Z M0 10 L0 12 L30 12 L30 10 L30 8 L0 8 L0 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 20,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 30,
+      "y": 10,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 10,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:16",
+   "name": "loopTail ROUND ROUND",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     252
+    ],
+    [
+     0,
+     1,
+     124
+    ]
+   ],
+   "width": 40,
+   "height": 30,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "ROUND",
+   "strokeJoin": "ROUND",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 10 L0 8 C-1.10457 8 -2 8.89543 -2 10 L0 10 Z M20 30 L20 32 C21.1046 32 22 31.1046 22 30 L20 30 Z M0 30 L-2 30 C-2 31.1046 -1.10457 32 4.44089e-16 32 L0 30 Z M40.8944 1.78885 C41.8824 1.29488 42.2828 0.0935298 41.7889 -0.894427 C41.2949 -1.88238 40.0935 -2.28283 39.1056 -1.78885 L40 0 L40.8944 1.78885 Z M0 10 L0 12 L20 12 L20 10 L20 8 L0 8 L0 10 Z M20 10 L18 10 L18 30 L20 30 L22 30 L22 10 L20 10 Z M20 30 L20 28 L0 28 L0 30 L0 32 L20 32 L20 30 Z M0 30 L2 30 L2 10 L0 10 L-2 10 L-2 30 L0 30 Z M20 10 L20.8944 11.7889 L40.8944 1.78885 L40 0 L39.1056 -1.78885 L19.1056 8.21115 L20 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 10,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 10,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 30,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 30,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "ROUND",
+      "strokeJoin": "ROUND",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 2,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 0,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:17",
+   "name": "T SQUARE BEVEL",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     12
+    ],
+    [
+     0,
+     1,
+     180
+    ]
+   ],
+   "width": 40,
+   "height": 20,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "SQUARE",
+   "strokeJoin": "BEVEL",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 -2 L-2 -2 L-2 2 L0 2 L0 0 L0 -2 Z M40 2 L42 2 L42 -2 L40 -2 L40 0 L40 2 Z M18 20 L18 22 L22 22 L22 20 L20 20 L18 20 Z M0 0 L0 2 L20 2 L20 0 L20 -2 L0 -2 L0 0 Z M20 0 L20 2 L40 2 L40 0 L40 -2 L20 -2 L20 0 Z M20 0 L18 0 L18 20 L20 20 L22 20 L22 0 L20 0 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:18",
+   "name": "X SQUARE BEVEL",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     72
+    ],
+    [
+     0,
+     1,
+     180
+    ]
+   ],
+   "width": 40,
+   "height": 40,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "SQUARE",
+   "strokeJoin": "BEVEL",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M1.41421 -1.41421 L0 -2.82843 L-2.82843 0 L-1.41421 1.41421 L0 0 L1.41421 -1.41421 Z M38.5858 41.4142 L40 42.8284 L42.8284 40 L41.4142 38.5858 L40 40 L38.5858 41.4142 Z M41.4142 1.41421 L42.8284 0 L40 -2.82843 L38.5858 -1.41421 L40 0 L41.4142 1.41421 Z M-1.41421 38.5858 L-2.82843 40 L0 42.8284 L1.41421 41.4142 L0 40 L-1.41421 38.5858 Z M0 0 L-1.41421 1.41421 L18.5858 21.4142 L20 20 L21.4142 18.5858 L1.41421 -1.41421 L0 0 Z M20 20 L18.5858 21.4142 L38.5858 41.4142 L40 40 L41.4142 38.5858 L21.4142 18.5858 L20 20 Z M40 0 L38.5858 -1.41421 L18.5858 18.5858 L20 20 L21.4142 21.4142 L41.4142 1.41421 L40 0 Z M20 20 L18.5858 18.5858 L-1.41421 38.5858 L0 40 L1.41421 41.4142 L21.4142 21.4142 L20 20 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 40,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 40,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:19",
+   "name": "Y SQUARE BEVEL",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     132
+    ],
+    [
+     0,
+     1,
+     180
+    ]
+   ],
+   "width": 40,
+   "height": 35,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "SQUARE",
+   "strokeJoin": "BEVEL",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0.894427 -1.78885 L-0.894427 -2.68328 L-2.68328 0.894427 L-0.894427 1.78885 L0 0 L0.894427 -1.78885 Z M40.8944 1.78885 L42.6833 0.894427 L40.8944 -2.68328 L39.1056 -1.78885 L40 0 L40.8944 1.78885 Z M18 35 L18 37 L22 37 L22 35 L20 35 L18 35 Z M0 0 L-0.894427 1.78885 L19.1056 11.7889 L20 10 L20.8944 8.21115 L0.894427 -1.78885 L0 0 Z M40 0 L39.1056 -1.78885 L19.1056 8.21115 L20 10 L20.8944 11.7889 L40.8944 1.78885 L40 0 Z M20 10 L18 10 L18 35 L20 35 L22 35 L22 10 L20 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 10,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 35,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 2,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:20",
+   "name": "arrow SQUARE BEVEL",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     192
+    ],
+    [
+     0,
+     1,
+     180
+    ]
+   ],
+   "width": 30,
+   "height": 20,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "SQUARE",
+   "strokeJoin": "BEVEL",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M21.4142 -1.41421 L20 -2.82843 L17.1716 0 L18.5858 1.41421 L20 0 L21.4142 -1.41421 Z M30 10 L31.4142 11.4142 L31.4142 8.58579 L30 10 Z M18.5858 18.5858 L17.1716 20 L20 22.8284 L21.4142 21.4142 L20 20 L18.5858 18.5858 Z M0 8 L-2 8 L-2 12 L0 12 L0 10 L0 8 Z M20 0 L18.5858 1.41421 L28.5858 11.4142 L30 10 L31.4142 8.58579 L21.4142 -1.41421 L20 0 Z M30 10 L28.5858 8.58579 L18.5858 18.5858 L20 20 L21.4142 21.4142 L31.4142 11.4142 L30 10 Z M0 10 L0 12 L30 12 L30 10 L30 8 L0 8 L0 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 20,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 30,
+      "y": 10,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 20,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 10,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:21",
+   "name": "loopTail SQUARE BEVEL",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     252
+    ],
+    [
+     0,
+     1,
+     180
+    ]
+   ],
+   "width": 40,
+   "height": 30,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 4,
+   "strokeAlign": "CENTER",
+   "strokeCap": "SQUARE",
+   "strokeJoin": "BEVEL",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M0 10 L0 8 L-2 10 L0 10 Z M20 30 L20 32 L22 30 L20 30 Z M0 30 L-2 30 L0 32 L0 30 Z M40.8944 1.78885 L42.6833 0.894427 L40.8944 -2.68328 L39.1056 -1.78885 L40 0 L40.8944 1.78885 Z M0 10 L0 12 L20 12 L20 10 L20 8 L0 8 L0 10 Z M20 10 L18 10 L18 30 L20 30 L22 30 L22 10 L20 10 Z M20 30 L20 28 L0 28 L0 30 L0 32 L20 32 L20 30 Z M0 30 L2 30 L2 10 L0 10 L-2 10 L-2 30 L0 30 Z M20 10 L20.8944 11.7889 L40.8944 1.78885 L40 0 L39.1056 -1.78885 L19.1056 8.21115 L20 10 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 0,
+      "y": 10,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 10,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 20,
+      "y": 30,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 30,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     },
+     {
+      "x": 40,
+      "y": 0,
+      "strokeCap": "SQUARE",
+      "strokeJoin": "BEVEL",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 2,
+      "end": 3,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 0,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  },
+  {
+   "visible": true,
+   "opacity": 1,
+   "blendMode": "NORMAL",
+   "effects": [],
+   "id": "9:22",
+   "name": "icon/loop",
+   "type": "VECTOR",
+   "relativeTransform": [
+    [
+     1,
+     0,
+     12
+    ],
+    [
+     0,
+     1,
+     236
+    ]
+   ],
+   "width": 11.199999809265137,
+   "height": 11.800000190734863,
+   "fills": [],
+   "strokes": [
+    {
+     "type": "SOLID",
+     "visible": true,
+     "opacity": 1,
+     "blendMode": "NORMAL",
+     "color": {
+      "r": 1,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "strokeWeight": 1.2999999523162842,
+   "strokeAlign": "CENTER",
+   "strokeCap": "NONE",
+   "strokeJoin": "MITER",
+   "strokeMiterLimit": 4,
+   "dashPattern": [],
+   "cornerRadius": 0,
+   "fillGeometry": [],
+   "vectorPaths": [],
+   "strokeGeometry": [
+    {
+     "windingRule": "NONZERO",
+     "data": "M11.2 2.2 L11.6596 2.65962 L12.1192 2.2 L11.6596 1.74038 L11.2 2.2 Z M0 9.6 L-0.459619 9.14038 L-0.919239 9.6 L-0.459619 10.0596 L0 9.6 Z M9 0 L8.54038 0.459619 L10.7404 2.65962 L11.2 2.2 L11.6596 1.74038 L9.45962 -0.459619 L9 0 Z M11.2 2.2 L10.7404 1.74038 L8.54038 3.94038 L9 4.4 L9.45962 4.85962 L11.6596 2.65962 L11.2 2.2 Z M0 6 L0.65 6 L0.65 4.6 L0 4.6 L-0.65 4.6 L-0.65 6 L0 6 Z M0 4.6 L0.65 4.6 C0.65 3.63299 1.43299 2.85 2.4 2.85 L2.4 2.2 L2.4 1.55 C0.715015 1.55 -0.65 2.91501 -0.65 4.6 L0 4.6 Z M2.4 2.2 L2.4 2.85 L11.2 2.85 L11.2 2.2 L11.2 1.55 L2.4 1.55 L2.4 2.2 Z M2.2 11.8 L2.65962 11.3404 L0.459619 9.14038 L0 9.6 L-0.459619 10.0596 L1.74038 12.2596 L2.2 11.8 Z M0 9.6 L0.459619 10.0596 L2.65962 7.85962 L2.2 7.4 L1.74038 6.94038 L-0.459619 9.14038 L0 9.6 Z M11.2 5.8 L10.55 5.8 L10.55 7.2 L11.2 7.2 L11.85 7.2 L11.85 5.8 L11.2 5.8 Z M11.2 7.2 L10.55 7.2 C10.55 8.16702 9.76701 8.95 8.8 8.95 L8.8 9.6 L8.8 10.25 C10.485 10.25 11.85 8.88498 11.85 7.2 L11.2 7.2 Z M8.8 9.6 L8.8 8.95 L0 8.95 L0 9.6 L0 10.25 L8.8 10.25 L8.8 9.6 Z"
+    }
+   ],
+   "vectorNetwork": {
+    "vertices": [
+     {
+      "x": 9,
+      "y": 0,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 11.199999809265137,
+      "y": 2.200000047683716,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 9,
+      "y": 4.400000095367432,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 6,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 4.599999904632568,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 2.4000000953674316,
+      "y": 2.200000047683716,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 2.200000047683716,
+      "y": 11.800000190734863,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 0,
+      "y": 9.600000381469727,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 2.200000047683716,
+      "y": 7.400000095367432,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 11.199999809265137,
+      "y": 5.800000190734863,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 11.199999809265137,
+      "y": 7.199999809265137,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     },
+     {
+      "x": 8.800000190734863,
+      "y": 9.600000381469727,
+      "strokeCap": "NONE",
+      "strokeJoin": "MITER",
+      "cornerRadius": 0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 1,
+      "end": 2,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 3,
+      "end": 4,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 4,
+      "end": 5,
+      "tangentStart": {
+       "x": 0,
+       "y": -1.3259999752044678
+      },
+      "tangentEnd": {
+       "x": -1.3259999752044678,
+       "y": 0
+      }
+     },
+     {
+      "start": 5,
+      "end": 1,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 6,
+      "end": 7,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 7,
+      "end": 8,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 9,
+      "end": 10,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     },
+     {
+      "start": 10,
+      "end": 11,
+      "tangentStart": {
+       "x": 0,
+       "y": 1.3259999752044678
+      },
+      "tangentEnd": {
+       "x": 1.3259999752044678,
+       "y": 0
+      }
+     },
+     {
+      "start": 11,
+      "end": 7,
+      "tangentStart": {
+       "x": 0,
+       "y": 0
+      },
+      "tangentEnd": {
+       "x": 0,
+       "y": 0
+      }
+     }
+    ],
+    "regions": []
+   }
+  }
+ ]
+}

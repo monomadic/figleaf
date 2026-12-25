@@ -1,6 +1,6 @@
 // Read image bytes and referenced pattern nodes. Decode in the UI's in-memory
 // canvas; no exports, downloads, mutations or filesystem access.
-async function exportWithAssets(selection,colorProfile,api,decode) {
+async function exportWithAssets(selection,colorProfile,api,decode,options={}) {
   const resources={images:new Map(),patterns:new Map()},visiting=new Set();
   let count=0,pixels=0,context={path:'Selection assets'};
   async function visit(node,depth=0,path=node.name) {
@@ -43,6 +43,7 @@ async function exportWithAssets(selection,colorProfile,api,decode) {
   }
   try {for(const root of selection)await visit(root);}
   catch(e){return {code:null,errors:[{...context,message:e.message}]};}
+  for (const option of ['inputs','hostIcons','compact','moduleBody','mapping']) resources[option]=!!options[option];
   return exportWithVariables(selection,colorProfile,api.variables,resources);
 }
 if(typeof module!=='undefined')module.exports={exportWithAssets};
