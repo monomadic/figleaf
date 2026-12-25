@@ -664,8 +664,10 @@ impl Renderer {
         self.shape_cache.truncate(canvas.items().len());
         self.shape_cache.resize_with(canvas.items().len(), || None);
         for (index, item) in canvas.items().iter().enumerate() {
-            // Taken whatever the item is now: a composite here would otherwise
-            // leave an entry whose bytes the last upload no longer holds.
+            // Taken before anything can `continue`: an item drawn through a
+            // scope or a mask must not leave an older shape's entry behind,
+            // or a later frame with that shape back here would copy whatever
+            // the last upload holds at its old offsets.
             let cached = self.shape_cache[index].take();
             let scope = match item {
                 Item::Composite(c) => Some(Ok(Cow::Borrowed(c))),

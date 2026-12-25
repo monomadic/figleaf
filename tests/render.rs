@@ -272,6 +272,43 @@ fn reused_shapes_draw_exactly_what_fresh_ones_do() {
     assert_eq!((report.changed, report.uploaded_bytes), (false, 0));
 }
 
+/// A shape's place taken for a frame by an item drawn another way (here a
+/// composite) and then given back must be encoded again, not copied from an
+/// upload that no longer holds it.
+#[test]
+fn a_shape_is_not_reused_after_another_kind_of_item_took_its_place() {
+    use figleaf::Composite;
+    let lead = |c: &mut Canvas| {
+        c.shape(Shape::rect(Rect::new(2., 2., 10., 10.)).fill(hex(0x00FF00)));
+    };
+    let red = Shape::rect(Rect::new(20., 10., 30., 30.)).fill(hex(0xFF0000));
+    let blue = Shape::rect(Rect::new(60., 10., 30., 30.)).fill(hex(0x0000FF));
+    let mut plain = Canvas::new();
+    lead(&mut plain);
+    plain.shape(red.clone());
+    let mut shifted = Canvas::new();
+    lead(&mut shifted);
+    let mut inner = Canvas::new();
+    inner.shape(Shape::rect(Rect::new(2., 40., 10., 10.)).fill(hex(0xFFFFFF)));
+    shifted.composite(Composite::new(inner).opacity(0.5));
+    shifted.shape(blue);
+
+    let gpu = Gpu::new();
+    let mut carried = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+    for (i, canvas) in [&plain, &shifted, &plain, &shifted, &plain]
+        .into_iter()
+        .enumerate()
+    {
+        let got = gpu.render(&mut carried, canvas, [100, 60], 1., [0.; 4], &mut NoText);
+        let mut fresh = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+        let want = gpu.render(&mut fresh, canvas, [100, 60], 1., [0.; 4], &mut NoText);
+        assert!(
+            got.rgba == want.rgba,
+            "frame {i} differs from a fresh render"
+        );
+    }
+}
+
 #[test]
 fn see_through_colours_blend_on_an_srgb_target_as_they_do_in_figma() {
     // Figma blends encoded values: colour c at alpha a over ground g shows
