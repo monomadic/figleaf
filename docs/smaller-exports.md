@@ -170,3 +170,23 @@ size "$D"/*.o
 ```
 
 For the structural check, replace the object and optimization flags with `--emit mir`, write separate .mir files, normalize source file paths and line/column spans, then diff each pair.
+
+## One-window follow-up with 102 controls
+
+**Keep compact generation.** Abner c829f92 and Figleaf ee84a0a reproduced the committed module twice from the 156,305-byte archive with host fonts, host icons, compact JSON and module bodies. The archive SHA-256 was `dfcfd3f056f607b27d5297b90a9412d0f33569e9a6dddbc0e9f76f9b41f70734`.
+
+An isolated 42-line opt-in experiment grouped responsive module bodies with identical input types, fonts, layout, node indices, item order, opacity tables and drawing instructions after factoring out four-float paint literals. Wrappers retained local input types and forwarded varying arrays. Seven controls qualified across three families (stage/on/failed, chapter/on and step_missed/file). The remaining 95 stayed independent, including stage_hover with extra slots.
+
+| All 102 controls | Compact | Shared |
+|---|---:|---:|
+| Rust bytes including wrappers | 501,436 | 482,102 |
+| Rust lines | 7,209 | 7,024 |
+| Stripped harness bytes | 1,233,040 | 1,216,504 |
+| Fresh harness compilation, seconds | 5.263 | 5.030 |
+| Median construction per batch, ms | 54.256 | 54.494 |
+
+Apple Silicon, rustc 1.98.1, edition 2024, opt-level 3, same prebuilt release dependencies, one clean compilation per mode and strip on copies. Construction used CoreText with JetBrains Mono Regular, a common example label, blank icon slots, width 620 for responsive controls and default fixed sizes. Discard one warm-up, then take the median of 301 batches with black_box. These figures describe the harness alone. A single build pair cannot establish a speedup.
+
+All module headers and node index tables matched. The seven candidates plus stage_hover matched solved rectangles, canvas item sequences, opacity and offscreen RGBA pixels with empty and filled icons. Tested 244, 320 and 380 points for stages and chapters, 410, 486 and 546 for steps, plus 492, 540 and 620 for all eight. Both versions rejected a long message at 160 on step_missed. Abner already reserves 410 for narrow message rows.
+
+The prototype depends on the exact spelling of emitted Rust. Shipping it would require a structural matcher in the exporter, stable per-variant mappings and permanent fallback and pixel tests. A 3.86% source reduction and 1.34% smaller isolated executable with no observed construction benefit do not justify that cost. The experiment adds no production option.
