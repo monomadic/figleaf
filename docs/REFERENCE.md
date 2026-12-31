@@ -268,6 +268,44 @@ coverage layers itself.
 Text needs a backend. `text-coretext` (macOS, needs clang) rasterizes with
 CoreText from font bytes you supply; `text::NoText` is for hosts with none.
 
+### Cached exports and live rectangles
+
+Run `cargo run --example cached_export --features wgpu` for a [working
+example](../examples/cached_export.rs). It draws an existing generated
+responsive layout once behind two different frames of a synthetic graph.
+Both helpers use the host device and queue and require the `wgpu` feature.
+
+1. Keep a `CachedLayer<K>` for the full background. Give `prepare` a key
+   describing everything that changes the drawing, including data, theme and
+   font revisions. Small revision keys are cheap. A display list with value
+   equality also works. The layer clones its key on a miss. Target size and
+   scale invalidate automatically. Build the exported canvas inside the
+   closure so a cache hit skips layout, preparation and drawing. Read
+   `problems()` just as for a regular renderer.
+2. For a plain UNORM target, call `RectBatch::clear(size, scale)` at the
+   start of each frame. Append solid, axis-aligned rectangles with logical
+   bounds, straight RGBA and a rectangular clip. Use the current foreground
+   canvas item count as the first argument to `push`. Adjacent rectangles
+   at one boundary share a draw. Use regular shapes for other fills, effects,
+   rounded corners and sRGB targets. The exporter cannot infer which parts
+   of an arbitrary selection the host intends to animate.
+3. Prepare the batch and foreground renderer. After acquiring the output,
+   call `base.refresh(encoder, clear)` before the output pass. This encodes
+   a pass on a cache miss or clear-color change. Submit that encoder. A
+   skipped acquire before refresh leaves the update pending. In a full-size
+   output pass with the default scissor, call `base.draw(pass)` first. It
+   replaces all pixels including alpha, so it belongs at the bottom.
+   `batch.draw(pass, &foreground)` then draws both rectangles and intervening
+   canvas items, preserving labels and cursors. Use `foreground.draw(pass)`
+   alone if there is no batch.
+
+All renderers now upload changed buffer records in contiguous runs. After
+15 separate writes in a buffer, any further edits share one trailing write.
+Growth beyond capacity requires one full upload. Removing a suffix or changing
+only the paint order can report `changed: true` with zero bytes uploaded.
+Each rectangle instance uses 56 bytes. The cached texture uses four bytes
+per physical pixel on RGBA8/BGRA8 and still costs a full-screen read on a hit.
+
 ## Shapes and geometry
 
 ### Ellipse arcs, polygons and stars

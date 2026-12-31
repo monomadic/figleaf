@@ -139,6 +139,9 @@ renderer.draw(&mut pass);
   pixels per Figma unit (2 on a Retina display).
 - An unchanged canvas uploads nothing and `report.changed` is false, so the
   app can skip the redraw.
+- For moving graphs over static designs, [cache the export and batch the
+  rectangles](docs/REFERENCE.md#cached-exports-and-live-rectangles). See the
+  [two-frame example](examples/cached_export.rs).
 - An app with its own ordered list of things to draw calls
   `renderer.draw_items(&mut pass, range)` to put its drawing between
   figleaf's. Abner and Switchblade both do this.

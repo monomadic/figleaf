@@ -14,6 +14,11 @@ Development menu. The committed `dist/code.js` is ready to import.
 After editing the plugin sources, run `node plugin/build.js`. That development
 build writes the bundle; the running Figma plugin does not write files.
 
+For a mostly static selection with a live graph or meter, keep the exported
+function unchanged. Call it inside [CachedLayer::prepare](../docs/REFERENCE.md#cached-exports-and-live-rectangles)
+and pass live geometry to a separate rectangle batch. This lets the host
+reuse layout and pixels when only the graph moves.
+
 ## Contract
 
 Output is a `draw_selection` Rust function appending shapes/text to a caller's

@@ -6,6 +6,10 @@ changes priorities. Extend the library/renderer and plugin together where applic
 Completed implementation notes and comparisons are in the
 [progress archive](docs/progress-archive.md); dated claims there are historical.
 
+[Cached layers and live rectangles](docs/REFERENCE.md#cached-exports-and-live-rectangles)
+(2026-12-31). Reuse an exported base, stream clipped rectangles and update
+dirty buffer ranges. Checked with synthetic data and Broadlands.
+
 [Smaller exports](docs/smaller-exports.md) (2026-12-23): compact layout and
 border generation, host icons, shared imports, item mappings and one-pass
 drawing with hit boxes. Abner uses these for the one-window controls.

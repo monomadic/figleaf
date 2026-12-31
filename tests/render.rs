@@ -4189,3 +4189,153 @@ fn a_shape_is_not_reused_across_a_composite_in_its_place() {
     let i = show(&plain);
     assert_eq!((i.pixel(15, 15), i.pixel(55, 15)), (RED, CLEAR));
 }
+
+#[test]
+fn sparse_uploads_and_rectangle_order_are_independent() {
+    use figleaf::render::{Preparation, RectBatch};
+    let gpu = Gpu::new();
+    let (device, queue) = (&gpu.device, &gpu.queue);
+    let mut list = RectBatch::new(device, gpu.format).unwrap();
+    assert!(RectBatch::new(device, wgpu::TextureFormat::Rgba8UnormSrgb).is_err());
+    let clip = Rect::new(0., 0., 100., 30.);
+    let build = |list: &mut RectBatch, n, at, blue: &[usize]| {
+        list.clear([100, 30], 1.);
+        for i in 0..n {
+            let color = if blue.contains(&i) {
+                hex(0x0000ff)
+            } else {
+                hex(0xff0000)
+            };
+            list.push(at, Rect::new(i as f32, 1., 1., 12.), color, clip);
+        }
+        list.prepare(device, queue).unwrap()
+    };
+    assert_eq!(build(&mut list, 8, 0, &[]).uploaded_bytes, 8 * 56);
+    assert_eq!(list.len(), 8);
+    assert_eq!(list.prepare(device, queue).unwrap(), Preparation::default());
+    assert_eq!(build(&mut list, 8, 0, &[]), Preparation::default());
+    let edit = build(&mut list, 8, 0, &[1, 6]);
+    assert!(edit.changed);
+    assert_eq!(edit.uploaded_bytes, 2 * 56);
+    let moved = build(&mut list, 8, 1, &[1, 6]);
+    assert!(moved.changed);
+    assert_eq!(moved.uploaded_bytes, 0);
+    let shorter = build(&mut list, 3, 1, &[1]);
+    assert!(shorter.changed);
+    assert_eq!(shorter.uploaded_bytes, 0);
+    // The stale tail must be overwritten, including the old blue rectangle.
+    assert_eq!(build(&mut list, 8, 1, &[1]).uploaded_bytes, 5 * 56);
+    assert_eq!(build(&mut list, 12, 1, &[1]).uploaded_bytes, 12 * 56);
+    list.push(0, clip, hex(0), clip);
+    assert!(list.prepare(device, queue).is_err());
+    assert!(build(&mut list, 0, 0, &[]).changed);
+    assert!(list.is_empty());
+    assert_eq!(build(&mut list, 0, 0, &[]), Preparation::default());
+}
+
+#[test]
+fn changing_one_exported_fill_only_updates_its_shape_record() {
+    let gpu = Gpu::new();
+    let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    let mut prepare = |highlight| {
+        let mut canvas = Canvas::new();
+        for i in 0..80 {
+            let color = if i == highlight {
+                hex(0xff0000)
+            } else {
+                hex(0x101010)
+            };
+            canvas.shape(Shape::rect(Rect::new(i as f32, 0., 1., 16.)).fill(color));
+        }
+        renderer
+            .prepare(&gpu.device, &gpu.queue, &canvas, [80, 16], 1., &mut NoText)
+            .unwrap()
+    };
+    assert!(prepare(-1).uploaded_bytes >= 80 * 256);
+    assert_eq!(prepare(35).uploaded_bytes, 256);
+    assert_eq!(prepare(35), figleaf::render::Preparation::default());
+    assert_eq!(prepare(67).uploaded_bytes, 512);
+}
+
+#[test]
+fn cached_base_survives_skipped_frames_and_rectangles_respect_canvas_order() {
+    use figleaf::render::{CachedLayer, Preparation, RectBatch};
+    let gpu = Gpu::new();
+    let (device, queue) = (&gpu.device, &gpu.queue);
+    let mut base = CachedLayer::new(device, gpu.format);
+    let mut renderer = Renderer::new(device, gpu.format);
+    let mut bars = RectBatch::new(device, gpu.format).unwrap();
+    let size = [80, 40];
+    let background = |_: &u32| {
+        let mut c = Canvas::new();
+        c.shape(Shape::rect(Rect::new(0., 0., 10., 20.)).fill(hex(0x0000ff)));
+        Ok(c)
+    };
+    let first = base
+        .prepare(device, queue, &1, size, 2., &mut NoText, background)
+        .unwrap();
+    assert!(first.changed && first.textures_created == 1);
+    assert_eq!(base.item_count(), 1);
+    assert_eq!(
+        base.prepare(device, queue, &1, size, 2., &mut NoText, |_| panic!(
+            "cache hit rebuilt"
+        ))
+        .unwrap(),
+        Preparation::default()
+    );
+
+    let clip = Rect::new(5., 0., 25., 20.);
+    let mut ui = Canvas::new();
+    bars.clear(size, 2.);
+    bars.push(0, Rect::new(0., 0., 40., 20.), hex(0xff0000), clip);
+    ui.shape(Shape::rect(Rect::new(10., 0., 10., 20.)).fill(hex(0x0000ff)));
+    bars.push(1, Rect::new(15., 0., 10., 20.), hex(0xff0000), clip);
+    ui.shape(Shape::rect(Rect::new(25., 0., 2., 20.)).fill(hex(0x0000ff)));
+    bars.prepare(device, queue).unwrap();
+    renderer
+        .prepare(device, queue, &ui, size, 2., &mut NoText)
+        .unwrap();
+    let image = gpu.capture(size, |encoder, view| {
+        assert!(base.refresh(encoder, wgpu::Color::BLACK));
+        assert!(base.refresh(encoder, wgpu::Color::TRANSPARENT));
+        assert!(!base.refresh(encoder, wgpu::Color::TRANSPARENT));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::WHITE),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        base.draw(&mut pass);
+        bars.draw(&mut pass, &renderer);
+    });
+    for (x, expected) in [
+        (5, BLUE),
+        (13, RED),
+        (25, BLUE),
+        (35, RED),
+        (52, BLUE),
+        (56, RED),
+        (70, CLEAR),
+    ] {
+        assert_eq!(image.pixel(x, 10), expected, "x={x}");
+    }
+    assert!(
+        base.prepare(device, queue, &2, size, 2., &mut NoText, background)
+            .unwrap()
+            .changed
+    );
+    let scaled = base
+        .prepare(device, queue, &2, size, 1., &mut NoText, background)
+        .unwrap();
+    assert!(scaled.changed && scaled.textures_created == 0);
+    let resized = base
+        .prepare(device, queue, &2, [81, 40], 1., &mut NoText, background)
+        .unwrap();
+    assert!(resized.changed && resized.textures_created == 1);
+}

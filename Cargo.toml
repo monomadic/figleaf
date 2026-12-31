@@ -224,3 +224,7 @@ required-features = ["wgpu"]
 [[example]]
 name = "text_timing"
 required-features = ["wgpu", "text-coretext"]
+
+[[example]]
+name = "cached_export"
+required-features = ["wgpu"]

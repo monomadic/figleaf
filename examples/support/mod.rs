@@ -63,6 +63,37 @@ impl Gpu {
         text: &mut dyn Backend,
         items: std::ops::Range<usize>,
     ) -> Image {
+        renderer
+            .prepare(&self.device, &self.queue, canvas, size, scale, text)
+            .unwrap();
+        self.capture(size, |encoder, view| {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: clear[0] * clear[3],
+                            g: clear[1] * clear[3],
+                            b: clear[2] * clear[3],
+                            a: clear[3],
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            renderer.draw_items(&mut pass, items);
+        })
+    }
+
+    pub fn capture(
+        &self,
+        size: [u32; 2],
+        paint: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+    ) -> Image {
         let [width, height] = size;
         let extent = wgpu::Extent3d {
             width,
@@ -80,31 +111,8 @@ impl Gpu {
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
-        renderer
-            .prepare(&self.device, &self.queue, canvas, size, scale, text)
-            .unwrap();
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: clear[0] * clear[3],
-                            g: clear[1] * clear[3],
-                            b: clear[2] * clear[3],
-                            a: clear[3],
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            renderer.draw_items(&mut pass, items);
-        }
+        paint(&mut encoder, &view);
         let stride = (width * 4).div_ceil(256) * 256;
         let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,

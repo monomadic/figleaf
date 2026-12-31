@@ -31,6 +31,8 @@ use std::{
 
 mod composite;
 mod images;
+mod layers;
+pub use layers::{CachedLayer, RectBatch};
 mod masked;
 mod rich;
 
@@ -134,6 +136,7 @@ struct CachedShape {
 struct Instances {
     buffer: wgpu::Buffer,
     capacity: usize,
+    stride: usize,
     bytes: Vec<u8>,
     uploaded: Vec<u8>,
     label: &'static str,
@@ -154,6 +157,7 @@ impl Instances {
         Self {
             buffer: Self::buffer(device, label, stride),
             capacity: stride,
+            stride,
             bytes: Vec::new(),
             uploaded: Vec::new(),
             label,
@@ -177,15 +181,42 @@ impl Instances {
         if self.bytes == self.uploaded {
             return None;
         }
-        if self.bytes.len() > self.capacity {
-            self.capacity = self.bytes.len().next_power_of_two();
+        let len = self.bytes.len();
+        let mut written = 0;
+        if len > self.capacity {
+            self.capacity = len.next_power_of_two();
             self.buffer = Self::buffer(device, self.label, self.capacity);
-        }
-        if !self.bytes.is_empty() {
+            // A replacement buffer has no unchanged prefix.
             queue.write_buffer(&self.buffer, 0, &self.bytes);
+            written = len;
+        } else {
+            // Coalesce adjacent dirty records. Bound the number of staging
+            // allocations even for a pathological alternating edit pattern.
+            let mut start = None;
+            let mut writes = 0;
+            let mut write = |range: Range<usize>| {
+                written += range.len();
+                queue.write_buffer(&self.buffer, range.start as u64, &self.bytes[range]);
+            };
+            for (i, record) in self.bytes.chunks(self.stride).enumerate() {
+                let offset = i * self.stride;
+                if self.uploaded.get(offset..offset + record.len()) != Some(record) {
+                    start.get_or_insert(offset);
+                    if writes == 15 {
+                        break;
+                    }
+                } else if let Some(from) = start.take() {
+                    write(from..offset);
+                    writes += 1;
+                }
+            }
+            if let Some(from) = start {
+                write(from..len);
+            }
         }
+        // Shrinking to a prefix changes the draw even when no write was needed.
         std::mem::swap(&mut self.bytes, &mut self.uploaded);
-        Some(self.uploaded.len() as u64)
+        Some(written as u64)
     }
 }
 
