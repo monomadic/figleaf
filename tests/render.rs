@@ -4339,3 +4339,42 @@ fn cached_base_survives_skipped_frames_and_rectangles_respect_canvas_order() {
         .unwrap();
     assert!(resized.changed && resized.textures_created == 1);
 }
+
+#[test]
+fn streaming_images_reuse_storage_without_overwriting_later_paints() {
+    use figleaf::{ImagePaint, Paint};
+    let gpu = Gpu::new();
+    let mut renderer = Renderer::new(&gpu.device, gpu.format);
+    let target = [32, 16];
+    for [w, h] in [[3, 5], [512, 512], [1, 1]] {
+        let make = |colors: &[[u8; 4]]| {
+            let mut canvas = Canvas::new();
+            for (i, color) in colors.iter().enumerate() {
+                let image = figleaf::Image::new([w, h], color.repeat((w * h) as usize));
+                let r = Rect::new(i as f32 * 16., 0., 16., 16.);
+                canvas.shape(Shape::rect(r).paint(Paint::Image(ImagePaint::new(image))));
+            }
+            canvas
+        };
+        for (i, color) in [RED, BLUE, RED, CLEAR, BLUE].into_iter().enumerate() {
+            let canvas = make(&[color]);
+            let upload = renderer
+                .prepare(&gpu.device, &gpu.queue, &canvas, target, 1., &mut NoText)
+                .unwrap();
+            assert!(upload.changed);
+            assert_eq!(upload.textures_created, u32::from(i < 2));
+            assert!(upload.uploaded_bytes >= u64::from(w * h * 4));
+            let stable = renderer
+                .prepare(&gpu.device, &gpu.queue, &canvas, target, 1., &mut NoText)
+                .unwrap();
+            assert!(!stable.changed && stable.uploaded_bytes == 0 && stable.textures_created == 0);
+            let actual = gpu.render(&mut renderer, &canvas, target, 1., [0.; 4], &mut NoText);
+            assert_eq!(actual.pixel(8, 8), color);
+        }
+        let both = make(&[RED, BLUE]);
+        let actual = gpu.render(&mut renderer, &both, target, 1., [0.; 4], &mut NoText);
+        assert_eq!(actual.pixel(8, 8), RED);
+        assert_eq!(actual.pixel(24, 8), BLUE);
+        assert!(renderer.problems().is_empty());
+    }
+}

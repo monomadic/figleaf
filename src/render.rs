@@ -310,6 +310,8 @@ pub struct Renderer {
     linear: bool,
     shape_pipeline: wgpu::RenderPipeline,
     images: Vec<images::Slot>,
+    image_upload: Option<images::Upload>,
+    spare_image: Option<(wgpu::Texture, wgpu::BindGroup)>,
     failed_images: HashMap<String, (&'static str, bool)>,
     empty_image: wgpu::BindGroup,
     text_pipeline: wgpu::RenderPipeline,
@@ -513,6 +515,8 @@ impl Renderer {
             linear: format.is_srgb(),
             shape_pipeline,
             images: Vec::new(),
+            image_upload: None,
+            spare_image: None,
             failed_images: HashMap::new(),
             empty_image,
             text_pipeline,
@@ -1553,7 +1557,31 @@ impl Renderer {
                 })
                 .flatten(),
         );
-        self.images.retain(|s| s.used);
+        // Recycle only after every paint has had a chance to match its old
+        // slot. Reusing it earlier would corrupt later items on reordering.
+        let mut retired = None;
+        self.images.retain(|s| {
+            if !s.used && matches!(s.source, images::Source::Pixels(_)) {
+                retired = Some((s.texture.clone(), s.group.clone()));
+            }
+            s.used
+        });
+        if retired.is_some() {
+            self.spare_image = retired;
+        }
+        if let Some((texture, _)) = &self.spare_image {
+            let size = [texture.width(), texture.height()];
+            if !self
+                .images
+                .iter()
+                .any(|s| matches!(&s.source, images::Source::Pixels(image) if image.size == size))
+            {
+                self.spare_image = None;
+            }
+        }
+        if self.spare_image.is_none() {
+            self.image_upload = None;
+        }
         self.failed_images.retain(|_, failure| failure.1);
         self.masks.retain(|_, slot| slot.used);
         self.wraps.retain(|_, slot| slot.1);

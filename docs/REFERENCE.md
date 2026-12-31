@@ -477,6 +477,19 @@ Modes are `Fill` (default), `Fit`, `Crop(Transform)` and `Tile(scaling_factor)`;
 `.rotation(degrees)` accepts quarter turns outside Crop. Crop takes Figma’s
 full image transform. Paint opacity and image alpha are preserved.
 
+For streaming frames, pass an `Arc<[u8]>` to `Image::new` to share host
+storage. Only reuse the allocation once `Arc::get_mut` succeeds. Supply
+valid alpha bytes even for opaque video. Figleaf borrows opaque pixels
+for upload and premultiplies translucent pixels in a separate buffer.
+
+The renderer keeps one retired image texture and bind group while a
+matching size is in use. Repeated updates of at least 256 KiB with a
+256-byte-aligned row stride can also reuse one mapped transfer buffer.
+This path submits a buffer-to-texture copy during preparation. A busy
+buffer or an incompatible layout falls back to `Queue::write_texture`.
+Each changed image still needs a CPU-to-GPU transfer. There is no
+additional submission for unchanged images.
+
 `Pattern::new(source_canvas, [width, height])` repeats native figleaf drawing.
 It supports `.scaling_factor(..)`, `.spacing([x, y])` (fractions of tile size),
 `.tile_type(TileType::Rectangular/HorizontalHexagonal/VerticalHexagonal)`,
